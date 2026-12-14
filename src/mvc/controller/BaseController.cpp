@@ -1,60 +1,30 @@
 #include "BaseController.hpp"
-#include "BaseControllerLogger.hpp"
+#include "ControllerLogger.hpp"
 
 
-BaseController::BaseController(const std::shared_ptr<BaseControllerLogger>& logger)
-    : logger_(logger)
+BaseController::BaseController(const std::shared_ptr<Logger>& logger)
+    : MessageLogSink(logger)
 {
+}
+
+BaseController::~BaseController()
+{
+    shutdown();
 }
 
 /////////////////////////////////////////////////////////////////////////
 
 void BaseController::shutdown()
 {
-}
-
-void BaseController::attachLogger(const std::shared_ptr<BaseControllerLogger>& logger)
-{
-	if (!logger) return;
-
-    logger_ = logger;
-}
-
-void BaseController::detachLogger()
-{
-    logger_.reset();
-}
-
-std::shared_ptr<BaseControllerLogger> BaseController::getLogger() const
-{
-    return logger_;
-}
-
-/////////////////////////////////////////////////////////////////////////
-
-void BaseController::UpdateLogs(Log logs)
-{
-    if (!logger_)
+    if (!isActive())
         return;
 
-    logger_->appendLogs(std::move(logs));
+    isActive_ = false;
+
+    shutdownImpl();
 }
 
-void BaseController::UpdateLogs(std::vector<Log> logs)
+bool BaseController::isActive() const
 {
-    if (!logger_)
-        return;
-
-    if (logs.empty())
-        return;
-
-    logger_->appendLogs(std::move(logs));
-}
-
-void BaseController::UpdateLogsMessage(const Message& msg)
-{
-    if (!logger_)
-        return;
-
-    logger_->appendMessage(msg);
+    return isActive_;
 }

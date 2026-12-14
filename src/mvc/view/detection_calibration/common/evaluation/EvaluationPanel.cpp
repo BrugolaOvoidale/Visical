@@ -30,111 +30,107 @@ EvaluationPanel::EvaluationPanel(
 	const wxSize& size,
 	long style,
 	const wxString& name)
-	: wxPanel(parent, winid, pos, size, style, name)
+	: BaseView(this),
+    wxPanel(parent, winid, pos, size, style, name)
 {
     // Evaluation Section
     wxStaticBoxSizer* evaluationSection = new wxStaticBoxSizer(wxVERTICAL, this, "Evaluation");
 
-    // Single Board Evaluation Section
-    wxStaticBoxSizer* singleBoardSection = new wxStaticBoxSizer(wxHORIZONTAL, this, "Board");
+    // Single Evaluation Section
+    wxStaticBoxSizer* singleEntrySection = new wxStaticBoxSizer(wxHORIZONTAL, this, "Per-entry");
 
     // Layouts
-    wxBoxSizer* singleBoardMainSizer = new wxBoxSizer(wxVERTICAL);
+    wxBoxSizer* singleEntryMainSizer = new wxBoxSizer(wxVERTICAL);
 
-    wxBoxSizer* singleBoardButtonSizer = new wxBoxSizer(wxHORIZONTAL);
+    wxBoxSizer* singleEntryButtonSizer = new wxBoxSizer(wxHORIZONTAL);
 
-    // Load Board Plugins Button
+    // Load Entry Plugins Button
     wxImage openImage(LOAD_ICON, wxBITMAP_TYPE_PNG);
-    openImage.Rescale(18, 18);
+    openImage.Rescale(18, 18, wxIMAGE_QUALITY_HIGH);
 
-    m_loadBoardPlugins = new wxBitmapButton(this, wxID_ANY, openImage);
-    m_loadBoardPlugins->SetToolTip("Load single board quality plugins from file");
-    m_loadBoardPlugins->Bind(wxEVT_BUTTON, &EvaluationPanel::OnBoardLoadPlugins, this);
+    m_loadEntryPlugins = new wxBitmapButton(this, wxID_ANY, openImage);
+    m_loadEntryPlugins->SetToolTip("Load 'per-entry' quality plugins from file");
+    m_loadEntryPlugins->Bind(wxEVT_BUTTON, &EvaluationPanel::OnEntryLoadPlugins, this);
 
-    singleBoardButtonSizer->Add(m_loadBoardPlugins, 0, wxLEFT, 0);
+    singleEntryButtonSizer->Add(m_loadEntryPlugins, 0, wxLEFT, 0);
 
-    // Save Board Plugins Button
+    // Save Entry Plugins Button
     wxImage saveImage(SAVE_ICON, wxBITMAP_TYPE_PNG);
-    saveImage.Rescale(18, 18);
+    saveImage.Rescale(18, 18, wxIMAGE_QUALITY_HIGH);
 
-    m_saveBoardPlugins = new wxBitmapButton(this, wxID_ANY, saveImage);
-    m_saveBoardPlugins->SetToolTip("Save single board quality plugins to file");
-    m_saveBoardPlugins->Bind(wxEVT_BUTTON, &EvaluationPanel::OnBoardSavePlugins, this);
+    m_saveEntryPlugins = new wxBitmapButton(this, wxID_ANY, saveImage);
+    m_saveEntryPlugins->SetToolTip("Save single entry quality plugins to file");
+    m_saveEntryPlugins->Bind(wxEVT_BUTTON, &EvaluationPanel::OnEntrySavePlugins, this);
 
-    singleBoardButtonSizer->Add(m_saveBoardPlugins, 0, wxLEFT, 0);
+    singleEntryButtonSizer->Add(m_saveEntryPlugins, 0, wxLEFT, 0);
 
-    // Config Board Plugins Button
+    // Config Entry Plugins Button
     wxImage plusImage(GEAR_ICON, wxBITMAP_TYPE_PNG);
-    plusImage.Rescale(18, 18);
+    plusImage.Rescale(18, 18, wxIMAGE_QUALITY_HIGH);
 
-    m_configBoardPlugins = new wxBitmapButton(this, wxID_ANY, plusImage);
-    m_configBoardPlugins->SetToolTip("Manage plugins");
-    m_configBoardPlugins->Bind(wxEVT_BUTTON, &EvaluationPanel::OnBoardOpenConfigFrame, this);
+    m_configEntryPlugins = new wxBitmapButton(this, wxID_ANY, plusImage);
+    m_configEntryPlugins->SetToolTip("Manage plugins");
+    m_configEntryPlugins->Bind(wxEVT_BUTTON, &EvaluationPanel::OnEntryOpenConfigFrame, this);
 
-    singleBoardButtonSizer->Add(m_configBoardPlugins, 0, wxLEFT, 0);
+    singleEntryButtonSizer->Add(m_configEntryPlugins, 0, wxLEFT, 0);
 
     // Add stretcher to push controls to the right
-    singleBoardButtonSizer->AddStretchSpacer(1);
+    singleEntryButtonSizer->AddStretchSpacer(1);
 
     // Global Threshold 
-    wxBoxSizer* boardThrSizer = new wxBoxSizer(wxHORIZONTAL);
+    wxBoxSizer* entryThrSizer = new wxBoxSizer(wxHORIZONTAL);
 
-    m_applyGlobalBoardThr = new wxButton(this, wxID_ANY, "Apply");
-    m_applyGlobalBoardThr->Bind(wxEVT_BUTTON, &EvaluationPanel::OnBoardGlobalThr, this);
-    m_globalBoardThr = new wxSpinCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS | wxTE_PROCESS_ENTER);
+    m_applyGlobalEntryThr = new wxButton(this, wxID_ANY, "Apply");
+    m_applyGlobalEntryThr->Bind(wxEVT_BUTTON, &EvaluationPanel::OnEntryGlobalThr, this);
+    m_globalEntryThr = new wxSpinCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS | wxTE_PROCESS_ENTER);
     // TODO: Threshold should not be set by the View
-    m_globalBoardThr->SetValue("70");
+    m_globalEntryThr->SetValue("70");
 
-    boardThrSizer->Add(m_applyGlobalBoardThr, 0, wxALIGN_CENTER_VERTICAL | wxALL, 0);
-    boardThrSizer->Add(m_globalBoardThr, 0, wxALIGN_CENTER_VERTICAL | wxALL, 0);
+    entryThrSizer->Add(m_applyGlobalEntryThr, 0, wxALIGN_CENTER_VERTICAL | wxALL, 0);
+    entryThrSizer->Add(m_globalEntryThr, 0, wxALIGN_CENTER_VERTICAL | wxALL, 0);
 
-    singleBoardButtonSizer->Add(boardThrSizer, 0, wxEXPAND, 0);
+    singleEntryButtonSizer->Add(entryThrSizer, 0, wxEXPAND, 0);
 
-    // Board Plugins List
-    m_boardPluginsList = new EvaluationPluginWidgetList(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_SIMPLE);
-    m_boardPluginsList->SetMinSize(FromDIP(wxSize(280, 40)));
-    m_boardPluginsList->Bind(GUI_OPEN_PLUGIN_PARAMS, &EvaluationPanel::OnBoardOpenParamsFrame, this);
-    m_boardPluginsList->Bind(GUI_SELECT_EVAL_PLUGIN, &EvaluationPanel::OnBoardSelectPlugin, this);
-    m_boardPluginsList->Bind(GUI_SHOW_DEB_RESULT, &EvaluationPanel::OnBoardShowDebResult, this);
+    // Entry Plugins List
+    m_entryPluginsList = new EvaluationPluginWidgetList(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_SIMPLE);
+    m_entryPluginsList->SetMinSize(FromDIP(wxSize(280, 40)));
+    m_entryPluginsList->Bind(GUI_SELECT_EVAL_PLUGIN, &EvaluationPanel::OnEntrySelectPlugin, this);
+    m_entryPluginsList->Bind(GUI_SHOW_DEB_RESULT, &EvaluationPanel::OnEntryShowDebResult, this);
 
     // Combine Layouts
-    singleBoardMainSizer->Add(singleBoardButtonSizer, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, 0);
-    singleBoardMainSizer->Add(m_boardPluginsList, 1, wxEXPAND | wxALL, 0);
+    singleEntryMainSizer->Add(singleEntryButtonSizer, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, 0);
+    singleEntryMainSizer->Add(m_entryPluginsList, 1, wxEXPAND | wxALL, 0);
 
-    singleBoardSection->Add(singleBoardMainSizer, 1, wxEXPAND | wxALL, 0);
-
-    m_boardConfigFrame = new EvaluationPanelConfigFrame(this, "Plugins list");
-    m_boardConfigFrame->Bind(GUI_ADD_PLUGIN, &EvaluationPanel::OnBoardAddPlugin, this);
-    m_boardConfigFrame->Bind(GUI_REMOVE_PLUGIN, &EvaluationPanel::OnBoardRemovePlugin, this);
+    singleEntrySection->Add(singleEntryMainSizer, 1, wxEXPAND | wxALL, 0);
 
 
-    // Board Sequence Evaluation Section
-    wxStaticBoxSizer* boardSequenceSection = new wxStaticBoxSizer(wxHORIZONTAL, this, "Board Sequence");
+    // Entry Sequence Evaluation Section
+    wxStaticBoxSizer* entrySequenceSection = new wxStaticBoxSizer(wxHORIZONTAL, this, "Per-sequence");
 
     // Layouts
     wxBoxSizer* sequenceMainSizer = new wxBoxSizer(wxVERTICAL);
     wxBoxSizer* sequenceButtonSizer = new wxBoxSizer(wxHORIZONTAL);
 
-    // Load Board Sequence Plugins Button
-    m_loadBoardSeqPlugins = new wxBitmapButton(this, wxID_ANY, openImage);
-    m_loadBoardSeqPlugins->SetToolTip("Load board sequence quality plugins from file");
-    m_loadBoardSeqPlugins->Bind(wxEVT_BUTTON, &EvaluationPanel::OnSequenceLoadPlugins, this);
+    // Load Entry Sequence Plugins Button
+    m_loadEntrySeqPlugins = new wxBitmapButton(this, wxID_ANY, openImage);
+    m_loadEntrySeqPlugins->SetToolTip("Load entry sequence quality plugins from file");
+    m_loadEntrySeqPlugins->Bind(wxEVT_BUTTON, &EvaluationPanel::OnSequenceLoadPlugins, this);
 
-    sequenceButtonSizer->Add(m_loadBoardSeqPlugins, 0, wxLEFT, 0);
+    sequenceButtonSizer->Add(m_loadEntrySeqPlugins, 0, wxLEFT, 0);
 
-    // Save Board Sequence Plugins Button
-    m_saveBoardSeqPlugins = new wxBitmapButton(this, wxID_ANY, saveImage);
-    m_saveBoardSeqPlugins->SetToolTip("Save board sequence quality plugins to file");
-    m_saveBoardSeqPlugins->Bind(wxEVT_BUTTON, &EvaluationPanel::OnSequenceSavePlugins, this);
+    // Save Entry Sequence Plugins Button
+    m_saveEntrySeqPlugins = new wxBitmapButton(this, wxID_ANY, saveImage);
+    m_saveEntrySeqPlugins->SetToolTip("Save entry sequence quality plugins to file");
+    m_saveEntrySeqPlugins->Bind(wxEVT_BUTTON, &EvaluationPanel::OnSequenceSavePlugins, this);
 
-    sequenceButtonSizer->Add(m_saveBoardSeqPlugins, 0, wxLEFT, 0);
+    sequenceButtonSizer->Add(m_saveEntrySeqPlugins, 0, wxLEFT, 0);
 
-    // Config Board Sequence Plugins Button
-    m_configBoardSeqPlugins = new wxBitmapButton(this, wxID_ANY, plusImage);
-    m_configBoardSeqPlugins->SetToolTip("Manage plugins");
-    m_configBoardSeqPlugins->Bind(wxEVT_BUTTON, &EvaluationPanel::OnSequenceOpenConfigFrame, this);
+    // Config Entry Sequence Plugins Button
+    m_configEntrySeqPlugins = new wxBitmapButton(this, wxID_ANY, plusImage);
+    m_configEntrySeqPlugins->SetToolTip("Manage plugins");
+    m_configEntrySeqPlugins->Bind(wxEVT_BUTTON, &EvaluationPanel::OnSequenceOpenConfigFrame, this);
 
-    sequenceButtonSizer->Add(m_configBoardSeqPlugins, 0, wxLEFT, 0);
+    sequenceButtonSizer->Add(m_configEntrySeqPlugins, 0, wxLEFT, 0);
 
     // Add stretcher to push controls to the far right
     sequenceButtonSizer->AddStretchSpacer(1);
@@ -143,43 +139,38 @@ EvaluationPanel::EvaluationPanel(
     wxBoxSizer* rightControlsSizer = new wxBoxSizer(wxHORIZONTAL);
 
     // Threshold
-    wxBoxSizer* boardSeqThrSizer = new wxBoxSizer(wxHORIZONTAL);
+    wxBoxSizer* entrySeqThrSizer = new wxBoxSizer(wxHORIZONTAL);
 
-    m_applyGlobalBoardSeqThr = new wxButton(this, wxID_ANY, "Apply");
-    m_applyGlobalBoardSeqThr->Bind(wxEVT_BUTTON, &EvaluationPanel::OnSequenceGlobalThr, this);
-    m_globalBoardSeqThr = new wxSpinCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS | wxTE_PROCESS_ENTER);
+    m_applyGlobalEntrySeqThr = new wxButton(this, wxID_ANY, "Apply");
+    m_applyGlobalEntrySeqThr->Bind(wxEVT_BUTTON, &EvaluationPanel::OnSequenceGlobalThr, this);
+    m_globalEntrySeqThr = new wxSpinCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS | wxTE_PROCESS_ENTER);
     // TODO: Threshold should not be set by the View
-    m_globalBoardSeqThr->SetValue("70");
+    m_globalEntrySeqThr->SetValue("70");
 
-    boardSeqThrSizer->Add(m_applyGlobalBoardSeqThr, 0, wxALIGN_CENTER_VERTICAL | wxALL, 0);
-    boardSeqThrSizer->Add(m_globalBoardSeqThr, 0, wxALIGN_CENTER_VERTICAL | wxALL, 0);
+    entrySeqThrSizer->Add(m_applyGlobalEntrySeqThr, 0, wxALIGN_CENTER_VERTICAL | wxALL, 0);
+    entrySeqThrSizer->Add(m_globalEntrySeqThr, 0, wxALIGN_CENTER_VERTICAL | wxALL, 0);
 
-    rightControlsSizer->Add(boardSeqThrSizer, 0, wxALIGN_CENTER_VERTICAL | wxALL, 0);
+    rightControlsSizer->Add(entrySeqThrSizer, 0, wxALIGN_CENTER_VERTICAL | wxALL, 0);
 
     // Add the right controls container to the button sizer
     sequenceButtonSizer->Add(rightControlsSizer, 0, wxEXPAND, 0);
 
-    // Board Sequence Plugins List
-    m_boardSequencePluginsList = new EvaluationPluginWidgetList(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_SIMPLE);
-    m_boardSequencePluginsList->SetMinSize(FromDIP(wxSize(280, 40)));
-    m_boardSequencePluginsList->Bind(GUI_OPEN_PLUGIN_PARAMS, &EvaluationPanel::OnSequenceOpenParamsFrame, this);
-    m_boardSequencePluginsList->Bind(GUI_SELECT_EVAL_PLUGIN, &EvaluationPanel::OnSequenceSelectPlugin, this);
-    m_boardSequencePluginsList->Bind(GUI_SHOW_DEB_RESULT, &EvaluationPanel::OnSequenceShowDebResult, this);
+    // Entry Sequence Plugins List
+    m_entrySequencePluginsList = new EvaluationPluginWidgetList(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_SIMPLE);
+    m_entrySequencePluginsList->SetMinSize(FromDIP(wxSize(280, 40)));
+    m_entrySequencePluginsList->Bind(GUI_SELECT_EVAL_PLUGIN, &EvaluationPanel::OnSequenceSelectPlugin, this);
+    m_entrySequencePluginsList->Bind(GUI_SHOW_DEB_RESULT, &EvaluationPanel::OnSequenceShowDebResult, this);
 
     // Combine Layouts
     sequenceMainSizer->Add(sequenceButtonSizer, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, 0);
-    sequenceMainSizer->Add(m_boardSequencePluginsList, 1, wxEXPAND | wxALL, 0);
+    sequenceMainSizer->Add(m_entrySequencePluginsList, 1, wxEXPAND | wxALL, 0);
 
-    boardSequenceSection->Add(sequenceMainSizer, 1, wxEXPAND | wxALL, 0);
-
-    m_sequenceConfigFrame = new EvaluationPanelConfigFrame(this, "Plugins list");
-    m_sequenceConfigFrame->Bind(GUI_ADD_PLUGIN, &EvaluationPanel::OnSequenceAddPlugin, this);
-    m_sequenceConfigFrame->Bind(GUI_REMOVE_PLUGIN, &EvaluationPanel::OnSequenceRemovePlugin, this);
+    entrySequenceSection->Add(sequenceMainSizer, 1, wxEXPAND | wxALL, 0);
 
 
     // Combine into Evaluation Section
-    evaluationSection->Add(singleBoardSection, 1, wxEXPAND | wxALL, 0);
-    evaluationSection->Add(boardSequenceSection, 1, wxEXPAND | wxALL, 0);
+    evaluationSection->Add(singleEntrySection, 1, wxEXPAND | wxALL, 0);
+    evaluationSection->Add(entrySequenceSection, 1, wxEXPAND | wxALL, 0);
 
 
     SetSizer(evaluationSection);
@@ -187,56 +178,39 @@ EvaluationPanel::EvaluationPanel(
 
 //////////////////////////////////////////////
 
-void EvaluationPanel::OnBoardAddPlugin(wxCommandEvent& event)
+void EvaluationPanel::OnEntryOpenConfigFrame(wxCommandEvent& event)
 {
-    wxCommandEvent evt(GUI_BOARD_ADD_PLUGIN, GetId());
-    evt.SetString(event.GetString());
+    // Let the parent know entry config frame should be opened
+    wxCommandEvent evt(GUI_ENTRY_OPEN_CONFIG, GetId());
 
+    // Send it to parent
     ProcessEvent(evt);
-}
-
-void EvaluationPanel::OnBoardRemovePlugin(wxCommandEvent& event)
-{
-    wxCommandEvent evt(GUI_BOARD_REMOVE_PLUGIN, GetId());
-    evt.SetString(event.GetString());
-
-    ProcessEvent(evt);
-}
-
-void EvaluationPanel::OnBoardOpenParamsFrame(wxCommandEvent& event)
-{
-    m_boardSequencePluginsList->CloseLastParametersFrame();
 
     event.Skip();
 }
 
-void EvaluationPanel::OnBoardOpenConfigFrame(wxCommandEvent& event)
+void EvaluationPanel::OnEntrySelectPlugin(wxCommandEvent& event)
 {
-    m_boardConfigFrame->Open();
-}
-
-void EvaluationPanel::OnBoardSelectPlugin(wxCommandEvent& event)
-{
-    m_boardSequencePluginsList->UnselectWidget();
+    m_entrySequencePluginsList->UnselectWidget();
 
     event.Skip();
 }
 
-void EvaluationPanel::OnBoardShowDebResult(wxCommandEvent& event)
+void EvaluationPanel::OnEntryShowDebResult(wxCommandEvent& event)
 {
-    m_boardSequencePluginsList->UncheckDebButton();
+    m_entrySequencePluginsList->UncheckDebButton();
 
-    wxCommandEvent evt(GUI_BOARD_SHOW_DEB_RESULT, GetId());
+    wxCommandEvent evt(GUI_ENTRY_SHOW_DEB_RESULT, GetId());
     evt.SetInt(event.GetInt());
     evt.SetString(event.GetString());
     ProcessEvent(evt);
     event.Skip();
 }
 
-void EvaluationPanel::OnBoardLoadPlugins(wxCommandEvent& event)
+void EvaluationPanel::OnEntryLoadPlugins(wxCommandEvent& event)
 {
-    // Let the parent know board plugins should be loaded
-    wxCommandEvent evt(GUI_BOARD_LOAD_PLUGINS, GetId());
+    // Let the parent know entry plugins should be loaded
+    wxCommandEvent evt(GUI_ENTRY_LOAD_PLUGINS, GetId());
 
     // Send it to parent
     ProcessEvent(evt);
@@ -244,10 +218,10 @@ void EvaluationPanel::OnBoardLoadPlugins(wxCommandEvent& event)
     event.Skip();
 }
 
-void EvaluationPanel::OnBoardSavePlugins(wxCommandEvent& event)
+void EvaluationPanel::OnEntrySavePlugins(wxCommandEvent& event)
 {
-    // Let the parent know board plugins should be saved
-    wxCommandEvent evt(GUI_BOARD_SAVE_PLUGINS, GetId());
+    // Let the parent know entry plugins should be saved
+    wxCommandEvent evt(GUI_ENTRY_SAVE_PLUGINS, GetId());
 
     // Send it to parent
     ProcessEvent(evt);
@@ -255,12 +229,12 @@ void EvaluationPanel::OnBoardSavePlugins(wxCommandEvent& event)
     event.Skip();
 }
 
-void EvaluationPanel::OnBoardGlobalThr(wxCommandEvent& event)
+void EvaluationPanel::OnEntryGlobalThr(wxCommandEvent& event)
 {
-    const int threshold = m_globalBoardThr->GetValue();
+    const int threshold = m_globalEntryThr->GetValue();
 
-    // Let the parent know board global threshold was changed
-    wxCommandEvent evt(GUI_BOARD_GLOBAL_THR, GetId());
+    // Let the parent know entry global threshold was changed
+    wxCommandEvent evt(GUI_ENTRY_GLOBAL_THR, GetId());
     evt.SetInt(threshold);
 
     // Send it to parent
@@ -269,45 +243,27 @@ void EvaluationPanel::OnBoardGlobalThr(wxCommandEvent& event)
     event.Skip();
 }
 
-
-void EvaluationPanel::OnSequenceAddPlugin(wxCommandEvent& event)
+void EvaluationPanel::OnSequenceOpenConfigFrame(wxCommandEvent& event)
 {
-    wxCommandEvent evt(GUI_SEQUENCE_ADD_PLUGIN, GetId());
-    evt.SetString(event.GetString());
+    // Let the parent know sequence config frame should be opened
+    wxCommandEvent evt(GUI_SEQUENCE_OPEN_CONFIG, GetId());
 
+    // Send it to parent
     ProcessEvent(evt);
-}
-
-void EvaluationPanel::OnSequenceRemovePlugin(wxCommandEvent& event)
-{
-    wxCommandEvent evt(GUI_SEQUENCE_REMOVE_PLUGIN, GetId());
-    evt.SetString(event.GetString());
-
-    ProcessEvent(evt);
-}
-
-void EvaluationPanel::OnSequenceOpenParamsFrame(wxCommandEvent& event)
-{
-    m_boardPluginsList->CloseLastParametersFrame();
 
     event.Skip();
 }
 
-void EvaluationPanel::OnSequenceOpenConfigFrame(wxCommandEvent& event)
-{
-    m_sequenceConfigFrame->Open();
-}
-
 void EvaluationPanel::OnSequenceSelectPlugin(wxCommandEvent& event)
 {
-    m_boardPluginsList->UnselectWidget();
+    m_entryPluginsList->UnselectWidget();
 
     event.Skip();
 }
 
 void EvaluationPanel::OnSequenceShowDebResult(wxCommandEvent& event)
 {
-    m_boardPluginsList->UncheckDebButton();
+    m_entryPluginsList->UncheckDebButton();
 
     wxCommandEvent evt(GUI_SEQUENCE_SHOW_DEB_RESULT, GetId());
     evt.SetInt(event.GetInt());
@@ -340,7 +296,7 @@ void EvaluationPanel::OnSequenceSavePlugins(wxCommandEvent& event)
 
 void EvaluationPanel::OnSequenceGlobalThr(wxCommandEvent& event)
 {
-    const int threshold = m_globalBoardSeqThr->GetValue();
+    const int threshold = m_globalEntrySeqThr->GetValue();
 
     // Let the parent know sequence global threshold was changed
     wxCommandEvent evt(GUI_SEQUENCE_GLOBAL_THR, GetId());
@@ -356,7 +312,7 @@ void EvaluationPanel::OnSequenceGlobalThr(wxCommandEvent& event)
 
 bool EvaluationPanel::IsShowDebPluginSelected() const
 {
-    return m_boardPluginsList->IsShowDebPluginSelected() || m_boardSequencePluginsList->IsShowDebPluginSelected();
+    return m_entryPluginsList->IsShowDebPluginSelected() || m_entrySequencePluginsList->IsShowDebPluginSelected();
 }
 
 bool EvaluationPanel::SetSelectedDebPlugin(
@@ -366,13 +322,13 @@ bool EvaluationPanel::SetSelectedDebPlugin(
     bool success = false;
     switch (where)
     {
-    case PluginLocation::PER_BOARD:
-        success = m_boardPluginsList->CheckDebButton(pluginId);
+    case PluginLocation::PER_ENTRY:
+        success = m_entryPluginsList->CheckDebButton(pluginId);
 
         break;
 
     case PluginLocation::PER_SEQUENCE:
-        success = m_boardSequencePluginsList->CheckDebButton(pluginId);
+        success = m_entrySequencePluginsList->CheckDebButton(pluginId);
 
         break;
     }
@@ -380,35 +336,13 @@ bool EvaluationPanel::SetSelectedDebPlugin(
     return success;
 }
 
-void EvaluationPanel::MarkPluginParameterAsDirty(
-    const wxString& pluginId,
-    const wxString& paramId,
-    const wxString& categoryId,
-    bool isDirty)
-{
-    std::shared_ptr<EvaluationPluginWidget> widget = m_boardPluginsList->GetWidget(pluginId);
-
-    if (widget)
-    {
-        widget->MarkParameterAsDirty(paramId, categoryId, isDirty);
-    }
-
-
-    widget = m_boardSequencePluginsList->GetWidget(pluginId);
-
-    if (widget)
-    {
-        widget->MarkParameterAsDirty(paramId, categoryId, isDirty);
-    }
-}
-
 std::optional<std::pair<wxString, EvaluationPanel::PluginLocation>> EvaluationPanel::GetSelectedDebPlugin() const
 {
-    std::optional<wxString> pluginId = m_boardPluginsList->GetSelectedDebPlugin();
+    std::optional<wxString> pluginId = m_entryPluginsList->GetSelectedDebPlugin();
     if (pluginId.has_value())
-        return std::make_pair(pluginId.value(), EvaluationPanel::PluginLocation::PER_BOARD);
+        return std::make_pair(pluginId.value(), EvaluationPanel::PluginLocation::PER_ENTRY);
 
-    pluginId = m_boardSequencePluginsList->GetSelectedDebPlugin();
+    pluginId = m_entrySequencePluginsList->GetSelectedDebPlugin();
     if (pluginId.has_value())
         return std::make_pair(pluginId.value(), EvaluationPanel::PluginLocation::PER_SEQUENCE);
 
@@ -419,15 +353,14 @@ void EvaluationPanel::EnablePlugin(
     const wxString& pluginId,
     bool enable)
 {
-    std::shared_ptr<EvaluationPluginWidget> widget = m_boardPluginsList->GetWidget(pluginId);
+    std::shared_ptr<EvaluationPluginWidget> widget = m_entryPluginsList->GetWidget(pluginId);
 
     if (widget)
     {
         widget->SetActive(enable);
     }
 
-
-    widget = m_boardSequencePluginsList->GetWidget(pluginId);
+    widget = m_entrySequencePluginsList->GetWidget(pluginId);
 
     if (widget)
     {
@@ -439,15 +372,14 @@ void EvaluationPanel::UpdatePlugin(const std::shared_ptr<PluginContextInfo>& plu
 {
 	const wxString pluginId = pluginCtx->getPluginInfo()->id();
 
-    std::shared_ptr<EvaluationPluginWidget> widget = m_boardPluginsList->GetWidget(pluginId);
+    std::shared_ptr<EvaluationPluginWidget> widget = m_entryPluginsList->GetWidget(pluginId);
 
     if (widget)
     {
         widget->UpdatePlugin(pluginCtx);
     }
 
-
-    widget = m_boardSequencePluginsList->GetWidget(pluginId);
+    widget = m_entrySequencePluginsList->GetWidget(pluginId);
 
     if (widget)
     {
@@ -459,15 +391,14 @@ void EvaluationPanel::UpdatePluginResult(const std::shared_ptr<PluginResult>& pl
 {
     const wxString pluginId = pluginResult->plugin()->id();
 
-    std::shared_ptr<EvaluationPluginWidget> widget = m_boardPluginsList->GetWidget(pluginId);
+    std::shared_ptr<EvaluationPluginWidget> widget = m_entryPluginsList->GetWidget(pluginId);
 
     if (widget)
     {
         widget->UpdatePluginResult(pluginResult);
     }
 
-
-    widget = m_boardSequencePluginsList->GetWidget(pluginId);
+    widget = m_entrySequencePluginsList->GetWidget(pluginId);
 
     if (widget)
     {
@@ -481,16 +412,16 @@ void EvaluationPanel::UpdateAllPluginsThreshold(
 {
     switch (where)
     {
-        case PluginLocation::PER_BOARD:
+        case PluginLocation::PER_ENTRY:
         {
-            std::vector<std::shared_ptr<EvaluationPluginWidget>> widgets = m_boardPluginsList->GetAllWidgets();
+            std::vector<std::shared_ptr<EvaluationPluginWidget>> widgets = m_entryPluginsList->GetAllWidgets();
 			for (auto& w : widgets) w->SetThreshold(threshold);
 
             break;
         }
 
         case PluginLocation::PER_SEQUENCE:
-            std::vector<std::shared_ptr<EvaluationPluginWidget>> widgets = m_boardSequencePluginsList->GetAllWidgets();
+            std::vector<std::shared_ptr<EvaluationPluginWidget>> widgets = m_entrySequencePluginsList->GetAllWidgets();
             for (auto& w : widgets) w->SetThreshold(threshold);
 
             break;
@@ -503,79 +434,21 @@ void EvaluationPanel::AppendPlugin(
 {
     switch (where)
     {
-        case PluginLocation::PER_BOARD:
-            m_boardPluginsList->AppendPlugin(pluginCtx);
+        case PluginLocation::PER_ENTRY:
+            m_entryPluginsList->AppendPlugin(pluginCtx);
 
             break;
 
         case PluginLocation::PER_SEQUENCE:
-            m_boardSequencePluginsList->AppendPlugin(pluginCtx);
+            m_entrySequencePluginsList->AppendPlugin(pluginCtx);
 
             break;
-    }
-}
-
-void EvaluationPanel::EnableAllPluginsPreview(PluginLocation where)
-{
-    switch (where)
-    {
-    case PluginLocation::PER_BOARD:
-        m_boardConfigFrame->EnableAllPluginsPreview();
-
-        break;
-
-    case PluginLocation::PER_SEQUENCE:
-        m_sequenceConfigFrame->EnableAllPluginsPreview();
-
-        break;
-    }
-}
-
-void EvaluationPanel::EnablePluginPreview(const wxString& pluginId)
-{
-    m_boardConfigFrame->EnablePluginPreview(pluginId);
-    m_sequenceConfigFrame->EnablePluginPreview(pluginId);
-}
-
-void EvaluationPanel::DisablePluginPreview(
-    const wxString& pluginId,
-    PluginLocation where)
-{
-    switch (where)
-    {
-    case PluginLocation::PER_BOARD:
-        m_boardConfigFrame->DisablePluginPreview(pluginId);
-
-        break;
-
-    case PluginLocation::PER_SEQUENCE:
-        m_sequenceConfigFrame->DisablePluginPreview(pluginId);
-
-        break;
-    }
-}
-
-void EvaluationPanel::SetPluginsPreview(
-    const std::vector<std::shared_ptr<PluginContextInfo>>& plugins,
-    EvaluationPanel::PluginLocation where)
-{
-    switch (where)
-    {
-    case PluginLocation::PER_BOARD:
-        m_boardConfigFrame->SetPlugins(plugins);
-
-        break;
-
-    case PluginLocation::PER_SEQUENCE:
-        m_sequenceConfigFrame->SetPlugins(plugins);
-
-        break;
     }
 }
 
 void EvaluationPanel::ClearPlugin(const wxString& toClearId)
 {
-    std::shared_ptr<EvaluationPluginWidget> widget = m_boardPluginsList->GetWidget(toClearId);
+    std::shared_ptr<EvaluationPluginWidget> widget = m_entryPluginsList->GetWidget(toClearId);
 
     if (widget)
     {
@@ -583,7 +456,7 @@ void EvaluationPanel::ClearPlugin(const wxString& toClearId)
     }
 
 
-    widget = m_boardSequencePluginsList->GetWidget(toClearId);
+    widget = m_entrySequencePluginsList->GetWidget(toClearId);
 
     if (widget)
     {
@@ -595,9 +468,9 @@ void EvaluationPanel::ClearAllPlugins(PluginLocation where)
 {
     switch (where)
     {
-        case PluginLocation::PER_BOARD:
+        case PluginLocation::PER_ENTRY:
         {
-            std::vector<std::shared_ptr<EvaluationPluginWidget>> widgets = m_boardPluginsList->GetAllWidgets();
+            std::vector<std::shared_ptr<EvaluationPluginWidget>> widgets = m_entryPluginsList->GetAllWidgets();
             for (auto& w : widgets) w->ClearData();
 
             break;
@@ -605,7 +478,7 @@ void EvaluationPanel::ClearAllPlugins(PluginLocation where)
 
         case PluginLocation::PER_SEQUENCE:
         {
-            std::vector<std::shared_ptr<EvaluationPluginWidget>> widgets = m_boardSequencePluginsList->GetAllWidgets();
+            std::vector<std::shared_ptr<EvaluationPluginWidget>> widgets = m_entrySequencePluginsList->GetAllWidgets();
             for (auto& w : widgets) w->ClearData();
 
             break;
@@ -615,21 +488,21 @@ void EvaluationPanel::ClearAllPlugins(PluginLocation where)
 
 void EvaluationPanel::RemovePlugin(const wxString& toRemoveId)
 {
-    m_boardPluginsList->RemovePlugin(toRemoveId);
-    m_boardSequencePluginsList->RemovePlugin(toRemoveId);
+    m_entryPluginsList->RemovePlugin(toRemoveId);
+    m_entrySequencePluginsList->RemovePlugin(toRemoveId);
 }
 
 void EvaluationPanel::RemoveAllPlugins(PluginLocation where)
 {
     switch (where)
     {
-    case PluginLocation::PER_BOARD:
-        m_boardPluginsList->RemoveAllWidgets();
+    case PluginLocation::PER_ENTRY:
+        m_entryPluginsList->RemoveAllWidgets();
 
         break;
 
     case PluginLocation::PER_SEQUENCE:
-        m_boardSequencePluginsList->RemoveAllWidgets();
+        m_entrySequencePluginsList->RemoveAllWidgets();
 
         break;
     }

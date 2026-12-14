@@ -67,9 +67,9 @@ void DistortionModelRegistry::registerAllParameters()
 					AccessMode::READWRITE,
 					VisibilityLevel::ADVANCED,
 					0.0,
-					-999999.9,
 					std::nullopt,
-					0.000001,
+					std::nullopt,
+					std::nullopt,
 					displayName,
 					std::nullopt,
 					description

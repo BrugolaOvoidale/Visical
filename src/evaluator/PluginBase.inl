@@ -26,13 +26,13 @@ std::shared_ptr<PluginResult> PluginBase<T>::execute(
         auto it = producersResults.find(id);
         if (it == producersResults.end())
         {
-            return executionNotApplicable("Producer " + id + " not available");
+            return executionNotApplicable("Producer '" + id + "' not available");
         }
 
         const EvaluationSeverity prodSev = it->second->severity();
-        if (prodSev == EvaluationSeverity::FAILED || prodSev == EvaluationSeverity::INSUFFICIENT_DATA)
+        if (prodSev == EvaluationSeverity::FAILED || prodSev == EvaluationSeverity::NOT_APPLICABLE)
         {
-            return executionNotApplicable("Producer " + id + " is not usable");
+            return executionNotApplicable("Producer '" + id + "' is not usable");
         }
     }
 
@@ -79,6 +79,6 @@ std::shared_ptr<PluginResult> PluginBase<T>::executionNotApplicable(const std::s
         IPlugin::getPluginView(),
         message,
         -1.0,
-        EvaluationSeverity::INSUFFICIENT_DATA
+        EvaluationSeverity::NOT_APPLICABLE
     );
 }

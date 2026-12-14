@@ -2,47 +2,87 @@
 #include "../MessageTag.hpp"
 
 
-Message::Message(
-    const IMessageTag& tag,
-    SourceId id,
-    MessageContext ctx,
-    std::vector<Log> logs)
-    : tag_(&tag),
-    sourceId_(id),
-    context_(std::move(ctx)),
-    logs_(std::move(logs)),
+IMessage::IMessage(SourceId id)
+    : sourceId_(id),
     timestamp_(std::chrono::system_clock::now())
 {
 }
 
-std::shared_ptr<Message> Message::clone() const
-{
-	return std::make_shared<Message>(*this);
-}
-
 ///////////////////////////////////////
 
-const IMessageTag& Message::tag() const
-{
-    return *tag_;
-}
-
-SourceId Message::sourceId() const
+SourceId IMessage::sourceId() const
 {
     return sourceId_;
 }
 
-const MessageContext& Message::context() const
-{
-    return context_;
-}
-
-std::chrono::system_clock::time_point Message::timestamp() const
+std::chrono::system_clock::time_point IMessage::timestamp() const
 {
     return timestamp_;
 }
 
-const std::vector<Log>& Message::getLogs() const
+
+///////////////////////////////////////
+///////////////////////////////////////
+
+
+MessageBody::MessageBody(
+    const IMessageTag& tag,
+    MessageContext ctx,
+    std::vector<Log> logs)
+    : tag_(&tag),
+    context_(std::move(ctx)),
+    logs_(std::move(logs))
+{
+}
+
+std::shared_ptr<MessageBody> MessageBody::clone() const
+{
+	return std::make_shared<MessageBody>(*this);
+}
+
+///////////////////////////////////////
+
+const IMessageTag& MessageBody::tag() const
+{
+    return *tag_;
+}
+
+const MessageContext& MessageBody::context() const
+{
+    return context_;
+}
+
+const std::vector<Log>& MessageBody::getLogs() const
 {
     return logs_;
+}
+
+
+///////////////////////////////////////
+///////////////////////////////////////
+
+
+Message::Message(
+    MessageBody body,
+    SourceId id)
+    : IMessage (std::move(id)),
+    body_(std::move(body))
+{
+}
+
+std::shared_ptr<IMessage> Message::clone() const
+{
+    return std::make_shared<Message>(*this);
+}
+
+///////////////////////////////////////
+
+const MessageBody& Message::body() const
+{
+    return body_;
+}
+
+const MessageBody& Message::getBody() const
+{
+    return body();
 }

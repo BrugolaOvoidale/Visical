@@ -5,6 +5,7 @@
 #include <wx/stattext.h>
 #include <wx/sizer.h>
 #include <wx/display.h>
+#include <wx/dcclient.h>
 
 
 PersistentToolTip::PersistentToolTip(
@@ -18,10 +19,10 @@ PersistentToolTip::PersistentToolTip(
     m_delayMs(500),
     m_autoPopMs(0),
     m_reshowMs(100),
-    m_maxWidth(600),
+    m_maxWidth(800),
     m_enabled(true),
     m_wasVisible(false),
-    m_isManual(false),
+    m_isManual(isManual),
     m_delayTimer(this, ID_DELAY_TIMER),
     m_autoPopTimer(this, ID_AUTOPOP_TIMER)
 {
@@ -71,6 +72,56 @@ void PersistentToolTip::RemoveToolTip(wxWindow* target)
     target->Unbind(wxEVT_ENTER_WINDOW, &PersistentToolTip::sOnTargetEnter);
 
     s_instances.erase(target);
+}
+
+wxString PersistentToolTip::WrapText(
+    wxWindow* win,
+    const wxString& text,
+    int maxWidth)
+{
+    if (!win || maxWidth <= 0)
+        return text;
+
+    wxClientDC dc(win);
+    dc.SetFont(win->GetFont());
+
+    wxString result;
+
+    // Handle each existing paragraph/line separately
+    wxArrayString paragraphs = wxSplit(text, '\n', '\0');
+
+    for (size_t p = 0; p < paragraphs.size(); ++p)
+    {
+        if (p > 0)
+            result += "\n";
+
+        wxString line;
+        wxArrayString words = wxSplit(paragraphs[p], ' ', '\0');
+
+        for (const wxString& word : words)
+        {
+            if (word.IsEmpty())
+                continue;
+
+            wxString candidate = line.IsEmpty() ? word : line + " " + word;
+            int w = 0, h = 0;
+            dc.GetTextExtent(candidate, &w, &h);
+
+            if (w > maxWidth && !line.IsEmpty())
+            {
+                result += line + "\n";
+                line = word;
+            }
+            else
+            {
+                line = candidate;
+            }
+        }
+
+        result += line;
+    }
+
+    return result;
 }
 
 void PersistentToolTip::SetDelay(int ms)
@@ -151,7 +202,7 @@ void PersistentToolTip::SetText(const wxString& text)
         return;
     }
 
-    if (!m_isInitialized && m_target)
+    if (!m_isInitialized && m_target && !m_isManual)
     {
         m_target->Bind(wxEVT_ENTER_WINDOW, &PersistentToolTip::OnTargetEnter, this);
         m_target->Bind(wxEVT_LEAVE_WINDOW, &PersistentToolTip::OnTargetLeave, this);
@@ -219,7 +270,7 @@ void PersistentToolTip::ApplyMaxWidth()
     m_label->SetLabel(m_text);    // reset before re-wrapping
 
     if (maxWidth > 0)
-        m_label->Wrap(maxWidth);
+        m_label->SetLabel(WrapText(m_label, m_text, maxWidth));
 
     m_label->InvalidateBestSize();
     m_panel->SetSizerAndFit(m_panel->GetSizer()); // refit the inner panel
@@ -229,6 +280,8 @@ void PersistentToolTip::ApplyMaxWidth()
 
 void PersistentToolTip::ShowTooltip(const wxPoint& screenPos)
 {
+    ApplyMaxWidth();
+
     wxPoint clientPos = m_target->ClientToScreen(screenPos);
     wxPoint pos(clientPos.x + 12, clientPos.y + 12);
 
@@ -290,6 +343,8 @@ void PersistentToolTip::sOnTargetEnter(wxMouseEvent& e)
     if (!s_globalToolTip)
     {
         s_globalToolTip = new PersistentToolTip(target, it->second);
+
+        s_globalToolTip->ShowNow(e.GetPosition());
     }
     else
     {

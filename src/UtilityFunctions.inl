@@ -100,3 +100,18 @@ inline std::unordered_map<int, std::string> UtilityFunctions::enumValuesToIntMap
 
     return map;
 }
+
+template<typename Map1, typename Map2>
+inline bool UtilityFunctions::haveSameKeys(
+    const Map1& a,
+    const Map2& b)
+{
+    if (a.size() != b.size())
+        return false;
+
+    return std::equal(
+        a.begin(), a.end(),
+        b.begin(),
+        [](const auto& x, const auto& y) { return x.first == y.first; }
+    );
+}

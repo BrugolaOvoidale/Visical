@@ -1,10 +1,5 @@
 #pragma once
 #include "Message.hpp"
-#include "../MessageDispatcher.hpp"
-
-
-// Forward declarations
-class MessageDispatcher;
 
 
 /**
@@ -14,7 +9,7 @@ class MessageDispatcher;
  * It is typically used to communicate the progress
  * or outcome of asynchronous operations across the system.
  */
-class MessageTask : public Message
+class MessageTaskBody : public MessageBody
 {
 public:
     //-----------------------------------------------------------------------------
@@ -38,22 +33,20 @@ public:
     /**
      * @brief Detailed constructor for MessageTask.
      * @param tag The message identifier tag.
-     * @param id The source identifier.
      * @param ctx Execution context/metadata.
      * @param s Initial status.
      * @param logs Initial collection of log entries.
      */
-    MessageTask(
+    MessageTaskBody(
         const IMessageTag& tag,
-        SourceId id = SourceId::none(),
         MessageContext ctx = {},
         TaskStatus s = TaskStatus::PENDING,
         std::vector<Log> logs = {}
     );
 
-    std::shared_ptr<Message> clone() const override;
+    std::shared_ptr<MessageBody> clone() const override;
 
-	~MessageTask() = default;
+	~MessageTaskBody() = default;
 
 
     //-----------------------------------------------------------------------------
@@ -61,76 +54,66 @@ public:
     //-----------------------------------------------------------------------------
 
     /** @brief Creates a REJECTED status message. */
-    static MessageTask rejected(
+    static MessageTaskBody rejected(
         const IMessageTag& tag,
         std::vector<Log> logs,
-        SourceId id = SourceId::none(),
         MessageContext ctx = {}
     );
-    static MessageTask rejected(
+    static MessageTaskBody rejected(
         const IMessageTag& tag,
         Log logs,
-        SourceId id,
         MessageContext ctx
     );
 
 
     /** @brief Creates a PENDING status message. */
-    static MessageTask pending(
+    static MessageTaskBody pending(
         const IMessageTag& tag,
-        SourceId id = SourceId::none(),
         MessageContext ctx = {},
         std::vector<Log> logs = {}
     );
-    static MessageTask pending(
+    static MessageTaskBody pending(
         const IMessageTag& tag,
-        SourceId id,
         MessageContext ctx,
         Log logs
     );
 
 
     /** @brief Creates a STARTED status message. */
-    static MessageTask started(
+    static MessageTaskBody started(
         const IMessageTag& tag,
-        SourceId id = SourceId::none(),
         MessageContext ctx = {},
         std::vector<Log> logs = {}
     );
-    static MessageTask started(
+    static MessageTaskBody started(
         const IMessageTag& tag,
-        SourceId id,
         MessageContext ctx,
         Log logs
     );
 
     
     /** @brief Creates a SUCCESS status message. */
-    static MessageTask success(
+    static MessageTaskBody success(
         const IMessageTag& tag,
-        SourceId id = SourceId::none(),
         MessageContext ctx = {},
         std::vector<Log> logs = {}
     );
-    static MessageTask success(
+    static MessageTaskBody success(
         const IMessageTag& tag,
-        SourceId id,
         MessageContext ctx,
         Log logs
     );
 
 
     /** @brief Creates a FAIL status message. */
-    static MessageTask fail(
+    static MessageTaskBody fail(
         const IMessageTag& tag,
         std::vector<Log> logs,
-        SourceId id = SourceId::none(),
         MessageContext ctx = {}
     );
-    static MessageTask fail(
+    static MessageTaskBody fail(
         const IMessageTag& tag,
         Log logs,
-        SourceId id,
         MessageContext ctx
     );
 
@@ -142,19 +125,19 @@ public:
     /** @brief Returns the current status of the task. */
     TaskStatus status() const;
 
-protected:
+private:
     TaskStatus status_;
 };
 
 
 template <>
-struct EnumTraits<MessageTask::TaskStatus> {
-    static constexpr std::array<std::pair<MessageTask::TaskStatus, const char*>, 5> values{ {
-    {MessageTask::TaskStatus::PENDING, "PENDING"},
-    {MessageTask::TaskStatus::REJECTED, "REJECTED"},
-    {MessageTask::TaskStatus::STARTED, "STARTED"},
-    {MessageTask::TaskStatus::SUCCESS, "SUCCESS"},
-    {MessageTask::TaskStatus::FAIL, "FAIL"}
+struct EnumTraits<MessageTaskBody::TaskStatus> {
+    static constexpr std::array<std::pair<MessageTaskBody::TaskStatus, const char*>, 5> values{ {
+    {MessageTaskBody::TaskStatus::PENDING, "PENDING"},
+    {MessageTaskBody::TaskStatus::REJECTED, "REJECTED"},
+    {MessageTaskBody::TaskStatus::STARTED, "STARTED"},
+    {MessageTaskBody::TaskStatus::SUCCESS, "SUCCESS"},
+    {MessageTaskBody::TaskStatus::FAIL, "FAIL"}
     } };
 };
 
@@ -163,16 +146,9 @@ struct EnumTraits<MessageTask::TaskStatus> {
 
 
 /**
- * @brief A RAII wrapper for task reporting.
- * 
- * This class automatically manages the lifecycle of a MessageTask.
- * - Upon construction, it sends a **PENDING** message.
- * - Calling start() sends a **STARTED** message.
- * - Calling complete() sends a **SUCCESS** message.
- * - **Crucially**: If the object is destroyed before complete() is called,
- * it automatically sends a **FAIL** message in the destructor.
+ * @brief A message representing the state and logs of a discrete task.
  */
-class MessageTaskScoped
+class MessageTask : public IMessage
 {
 public:
     //-----------------------------------------------------------------------------
@@ -180,86 +156,34 @@ public:
     //-----------------------------------------------------------------------------
 
     /**
-     * @brief Constructor. Immediately broadcasts a PENDING message via the bus.
+     * @brief Constructs a new Message.
+     * @param id The identifier of the component that generated this body.
      */
-    MessageTaskScoped(
-        const IMessageTag& messageTag,
-        const std::shared_ptr<MessageDispatcher>& messageBus,
-        SourceId sourceId = SourceId::none(),
-        MessageContext ctx = {},
-        std::vector<Log> logs = {}
+    MessageTask(
+        MessageTaskBody body,
+        SourceId id
     );
 
-    /** @brief Move constructor. Transfers ownership of the scoped task. */
-    MessageTaskScoped(MessageTaskScoped&& other) noexcept;
+    /** @brief Returns a deep copy of the Message and its metadata. */
+    std::shared_ptr<IMessage> clone() const override;
 
-    /**
-     * @brief Destructor.
-     * If the task hasn't been finalized (completed/aborted), it sends a FAIL message.
-     */
-    ~MessageTaskScoped();
+    /** @brief Returns a deep copy of the Message and its metadata. Could not be cheaper. */
+    std::shared_ptr<IMessage> cheapClone() const override { return clone(); }
 
-    // Non-copyable to prevent duplicate "Finish" messages.
-    MessageTaskScoped(const MessageTaskScoped&) = delete;
-
-
-    //-----------------------------------------------------------------------------
-    // Logical operators
-    //-----------------------------------------------------------------------------
-
-    // Move assignment.
-    MessageTaskScoped& operator=(MessageTaskScoped&& other) noexcept;
-
-    // Non-copyable to prevent duplicate "Finish" messages.
-    MessageTaskScoped& operator=(const MessageTaskScoped&) = delete;
+    virtual ~MessageTask() = default;
 
 
     //-----------------------------------------------------------------------------
     // Class operators
     //-----------------------------------------------------------------------------
-    
-    /** @brief Transition the task to STARTED state. */
-    void start(std::vector<Log> logs = {});
 
-    /** @overload */
-    void start(Log logs);
+    /** @brief Returns the message body. */
+    const MessageTaskBody& body() const;
 
-
-    /** @brief Transition the task to SUCCESS state and finalize. */
-    void complete(std::vector<Log> logs = {});
-
-    /** @overload */
-    void complete(Log logs);
-
-
-    /** @brief Transition the task to FAIL state and finalize. */
-    void abort(std::vector<Log> logs);
-
-    /** @overload */
-    void abort(Log logs);
-
-    /**
-     * @brief Utility to abort if a condition is met.
-     * @param condition If true, abort() is called.
-     * @param logs Logs to attach if aborted.
-     * @return The value of the condition.
-     */
-    [[nodiscard]] bool abortIf(bool condition, std::vector<Log> logs);
-
-    /** @overload */
-    [[nodiscard]] bool abortIf(bool condition, Log logs);
+    /** @brief Returns the message body. */
+    const MessageBody& getBody() const override;
 
 private:
-    std::shared_ptr<MessageDispatcher> messageBus_;
-
-    const IMessageTag* messageTag_;
-
-    MessageTask::TaskStatus status_;
-
-    SourceId sourceId_;
-
-    MessageContext ctx_;
-
-    // Prevents the destructor from sending redundant FAIL messages.
-    bool finalized_{ false };
+    // Body of the message.
+    MessageTaskBody body_;
 };

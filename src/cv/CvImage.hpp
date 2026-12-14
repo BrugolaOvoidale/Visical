@@ -157,7 +157,10 @@ public:
     Timestamp timestamp() const;
 
     /** @brief Returns the timestamp as a system clock time point. See timestamp() for more details.*/
-    std::chrono::system_clock::time_point timepoint() const;
+    std::chrono::system_clock::time_point systemTimepoint() const;
+
+    /** @brief Returns the timestamp as a steady clock time point. See timestamp() for more details.*/
+    std::chrono::steady_clock::time_point steadyTimepoint() const;
 
     /**
      * @brief Rotates the image around its center.
@@ -265,6 +268,9 @@ public:
     /** @brief Returns the internal cv::Mat. */
     const cv::Mat& mat() const;
 
+    /** @brief Returns the global offset of this image. */
+    const cv::Point& origin() const;
+
 private:
     // Internal factory to create a new object from operations.
     static CvImage fromOperation(
@@ -294,12 +300,15 @@ private:
     // Image data
     cv::Mat mat_;
 
-    // False means 'mat_' was never assigned and by consequence 'timestamp_' is not valid yet
+    // False means 'mat_' was never assigned and by consequence timestamp is not valid yet
     bool hasValidMat_{ false };
 
     // Global offset of this image's (0,0)
     cv::Point origin_ = { 0, 0 };
 
-    // Creation time
-    std::chrono::system_clock::time_point timestamp_;
+    // Creation time following system clock
+    std::chrono::system_clock::time_point systemTimepoint_;
+
+    // Creation time following steady clocks
+    std::chrono::steady_clock::time_point steadyTimepoint_;
 };

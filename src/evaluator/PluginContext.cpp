@@ -4,6 +4,36 @@
 #include "ParameterToPluginTranslator.hpp"
 
 
+// Concrete implementation of PluginContextInfo used to provide a read-only interface to a PluginContext.
+class PluginContextInfoImpl : public PluginContextInfo
+{
+public:
+    PluginContextInfoImpl(const std::shared_ptr<const PluginContext>& pluginContext)
+        : PluginContextInfo(pluginContext->getPlugin()->getPluginView()),
+        pluginContext_(pluginContext)
+    {
+        if (!pluginContext_)
+        {
+            throw std::runtime_error("pluginContext is nullptr");
+        }
+    }
+
+    std::shared_ptr<ParameterOwnerInfo> getParameterOwnerView() const
+    {
+        return pluginContext_->getParameterOwnerView();
+    }
+
+    bool isPluginEnabled() const
+    {
+        return pluginContext_->isPluginEnabled();
+    }
+
+private:
+    std::shared_ptr<const PluginContext> pluginContext_;
+};
+
+/////////////////////////////////////////////////////
+
 PluginContext::PluginContext(
     const std::shared_ptr<IPlugin>& plugin,
     const std::vector<std::shared_ptr<Parameter>>& parameters,
@@ -228,25 +258,4 @@ void PluginContext::applyParametersToPlugin()
 {
     if (pluginTranslator_)
         pluginTranslator_->applyParametersToPlugin(plugin_, getFilteredParams());
-}
-
-
-/////////////////////////////////////////////////////
-
-
-PluginContext::PluginContextInfoImpl::PluginContextInfoImpl(const std::shared_ptr<const PluginContext>& pluginContext)
-    : ParameterOwnerInfoImpl(pluginContext),
-    PluginContextInfo(pluginContext->getPlugin()->getPluginView()), pluginContext_(pluginContext)
-{
-    if (!pluginContext_)
-    {
-        throw std::runtime_error("pluginContext is nullptr");
-    }
-}
-
-/////////////////////////////////////////////////////
-
-bool PluginContext::PluginContextInfoImpl::isPluginEnabled() const
-{
-    return pluginContext_->isPluginEnabled();
 }

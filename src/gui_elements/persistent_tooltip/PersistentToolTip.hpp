@@ -54,6 +54,17 @@ public:
     /** @brief Unregisters a window from the tooltip system. */
     static void RemoveToolTip(wxWindow* target);
 
+    /**
+     * @brief Registers a tooltip text for a specific window.
+     * @param target The UI element to monitor.
+     * @param text The message to show.
+     */
+    static wxString WrapText(
+        wxWindow* win,
+        const wxString& text,
+        int maxWidth
+    );
+
     /** @brief Sets the delay in milliseconds before the tooltip appears. */
     void SetDelay(int ms);
 

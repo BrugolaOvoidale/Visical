@@ -1,0 +1,14 @@
+[
+    {
+        "id": "covisibility",
+        "threshold": 70.0,
+        "enabled": true,
+        "parameters": {
+            "covisibility": {
+                "min_cameras": {
+                    "value": 2
+                }
+            }
+        }
+    }
+]

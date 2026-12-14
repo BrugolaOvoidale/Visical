@@ -3,7 +3,7 @@
 
 
 template<typename MessageType, typename Class>
-	requires std::derived_from<MessageType, Message>
+	requires std::derived_from<MessageType, IMessage>
 inline MessageSubscription<MessageType>& MessageDispatcher::subscribe(
 	const MessageTag<MessageType>& tag,
 	void(Class::* method)(const MessageType&),
@@ -13,7 +13,7 @@ inline MessageSubscription<MessageType>& MessageDispatcher::subscribe(
 }
 
 template<typename MessageType, typename Callable>
-	requires std::derived_from<MessageType, Message>
+	requires std::derived_from<MessageType, IMessage>
 inline MessageSubscription<MessageType>& MessageDispatcher::subscribe(
 	const MessageTag<MessageType>& tag,
 	Callable&& fn)
@@ -22,7 +22,7 @@ inline MessageSubscription<MessageType>& MessageDispatcher::subscribe(
 }
 
 template<typename MessageType, typename Class>
-	requires std::derived_from<MessageType, Message>
+	requires std::derived_from<MessageType, IMessage>
 inline void MessageDispatcher::unsubscribe(
 	const MessageTag<MessageType>& tag,
 	void(Class::* method)(const MessageType&),
@@ -31,13 +31,26 @@ inline void MessageDispatcher::unsubscribe(
 	return getBus<MessageType>(tag)->unsubscribe(method, obj);
 }
 
-template<typename MessageType>
-	requires std::derived_from<MessageType, Message>
-inline void MessageDispatcher::publish(const MessageType& message)
+template<typename T>
+void MessageDispatcher::publish(MessageBodyP<T> messageBody)
 {
-	std::shared_ptr<MessageBus<MessageType>> bus = getBus<MessageType>(message.tag());
+	std::shared_ptr<MessageBus<MessageP<T>>> bus = getBus<MessageP<T>>(messageBody.tag());
 
-	worker_.enqueueTask([bus, message]() {
+	MessageP<T> message(std::move(messageBody), id());
+
+	worker_.enqueueTask([bus = std::move(bus), message = std::move(message)]() mutable {
+		bus->publish(message);
+		});
+}
+
+template<typename T>
+inline void MessageDispatcher::publish(MessageTaskBodyP<T> messageBody)
+{
+	std::shared_ptr<MessageBus<MessageTaskP<T>>> bus = getBus<MessageTaskP<T>>(messageBody.tag());
+
+	MessageTaskP<T> message(std::move(messageBody), id());
+
+	worker_.enqueueTask([bus = std::move(bus), message = std::move(message)]() mutable {
 		bus->publish(message);
 		});
 }
@@ -45,7 +58,7 @@ inline void MessageDispatcher::publish(const MessageType& message)
 ///////////////////////////////////////////////////////////////////////
 
 template<typename MessageType>
-	requires std::derived_from<MessageType, Message>
+	requires std::derived_from<MessageType, IMessage>
 inline std::shared_ptr<MessageBus<MessageType>> MessageDispatcher::getBus(const IMessageTag& tag)
 {
 	std::lock_guard lock(mutex_);

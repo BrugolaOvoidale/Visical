@@ -136,6 +136,13 @@ public:
 	virtual TaskResult setParameters(const std::vector<DTO>& params);
 
 	/**
+	 * @brief Updates a set of parameters.
+	 * @param params Vector of parameters objects.
+	 * @return TaskResult indicating success or specific failure reasons.
+	 */
+	virtual TaskResult setParameters(const std::vector<std::shared_ptr<ParameterInfo>>& params);
+
+	/**
 	 * @brief All dirty parameters are saved as default.
 	 */
 	virtual void saveParameters();
@@ -169,11 +176,13 @@ public:
 	 * @brief Retrieves a shared pointer to a specific parameter.
 	 * @param paramId Unique identifier of the parameter.
 	 * @param categoryId The category the parameter belongs to.
+	 * @param required If true, throws if not found.
 	 * @return A shared_ptr to the ParameterInfo, or nullptr if not found.
 	 */
 	std::shared_ptr<ParameterInfo> getParameter(
 		const std::string& paramId,
-		const std::string& categoryId
+		const std::string& categoryId,
+		bool required = false
 	) const;
 
 	/**
@@ -194,11 +203,13 @@ public:
 	 * @brief Retrieves the factory-default state of a specific parameter.
 	 * @param paramId Unique identifier of the parameter.
 	 * @param categoryId The category the parameter belongs to.
+	 * @param required If true, throws if not found.
 	 * @return A shared_ptr to the default ParameterInfo.
 	 */
 	std::shared_ptr<ParameterInfo> getDefaultParameter(
 		const std::string& paramId,
-		const std::string& categoryId
+		const std::string& categoryId,
+		bool required = false
 	) const;
 
 	/**
@@ -233,6 +244,11 @@ protected:
 	// This is typically called by derived classes during their construction.
 	void initParameters(const std::vector<std::shared_ptr<ParameterInfo>>& params);
 
+	// Internal helper to initialize parameters from a vector of Parameter objects.
+	// Parameters are cloned to ensure the owner has its own copy of the data.
+	// If a parameter already exists, nothing happens.
+	void addParameters(const std::vector<std::shared_ptr<ParameterInfo>>& params);
+
 	// Internal helper to get a writable version of a defaultparameter.
 	std::shared_ptr<Parameter> getDefaultWritableParam(
 		const std::string& paramId,
@@ -241,18 +257,6 @@ protected:
 
 	// Internal helper to get a writable version of a parameter.
 	std::shared_ptr<Parameter> getCurrentWritableParam(
-		const std::string& paramId,
-		const std::string& categoryId
-	) const;
-
-	/**
-	 * @brief Retrieves a shared pointer to a specific parameter, throws if not found.
-	 * @param paramId Unique identifier of the parameter.
-	 * @param categoryId The category the parameter belongs to.
-	 * @return A shared_ptr to the ParameterInfo, or throws if not found.
-	 * #@throws std::logic_error if parameter is not found.
-	 */
-	std::shared_ptr<ParameterInfo> getRequiredParameter(
 		const std::string& paramId,
 		const std::string& categoryId
 	) const;
@@ -270,49 +274,6 @@ protected:
 	// Must be implemented by derived classes to return a shared reference to themselves.
 	// This is to avoid diamond inheritance problem with 'std::enable_shared_from_this'
 	virtual std::shared_ptr<const ParameterOwner> getSharedParameterOwner() const = 0;
-
-protected:
-	// Concrete implementation of ParameterOwnerInfo used to provide a read-only interface to a ParameterOwner.
-	class ParameterOwnerInfoImpl : public virtual ParameterOwnerInfo
-	{
-	public:
-		/** @throw std::invalid_argument if owner is nullptr. */
-		ParameterOwnerInfoImpl(const std::shared_ptr<const ParameterOwner>& owner);
-
-		bool isParameterDirty(
-			const std::string& paramId,
-			const std::string& categoryId
-		) const override;
-
-		std::shared_ptr<ParameterInfo> getParameter(
-			const std::string& paramId,
-			const std::string& categoryId
-		) const override;
-
-		std::vector<std::shared_ptr<ParameterInfo>> getFilteredParams(
-			const std::optional<std::string>& category = std::nullopt,
-			std::optional<VisibilityLevel> visibility = std::nullopt,
-			bool inAlphabeticalOrder = false
-		) const override;
-
-		std::shared_ptr<ParameterInfo> getDefaultParameter(
-			const std::string& paramId,
-			const std::string& categoryId
-		) const override;
-
-		std::vector<std::shared_ptr<ParameterInfo>> getDefaultFilteredParams(
-			const std::optional<std::string>& category = std::nullopt,
-			std::optional<VisibilityLevel> visibility = std::nullopt,
-			bool inAlphabeticalOrder = false
-		) const override;
-
-		std::vector<std::string> getAllCategories() const override;
-
-		std::vector<VisibilityLevel> getAllVisibilityLevels() const override;
-
-	private:
-		const std::shared_ptr<const ParameterOwner> owner_;
-	};
 
 private:
 	// Protects default value map.

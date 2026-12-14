@@ -1,0 +1,39 @@
+{
+    "pattern_parameters": {
+        "aruco_family": {
+            "april_tag": {
+                "geometry": {
+                    "dictionary": "DICT_APRILTAG_36h11",
+                    "marker_separation": 30.0
+                }
+            },
+            "aruco": {
+                "geometry": {
+                    "dictionary": "DICT_4X4_50"
+                }
+            },
+            "charuco": {
+                "geometry": {
+                    "square_size": 10.0
+                }
+            },
+            "geometry": {
+                "marker_length": 7.0
+            }
+        },
+        "chessboard": {
+            "geometry": {
+                "square_size": 50.0
+            }
+        },
+        "circleboard": {
+            "geometry": {
+                "center_distance": 10.0,
+                "mark_diameter": 5.0
+            }
+        },
+        "pattern_cols": 7,
+        "pattern_rows": 7,
+        "pattern_type": "symmetric_circles"
+    }
+}

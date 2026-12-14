@@ -106,14 +106,21 @@ public:
         CameraWidget::Operation camOp
     );
 
+    /**
+     * @brief Select the current camera behaviour.
+     * @param cameraId Unique camera identifier.
+     * @param cameraBehaviour Camera behaviour.
+     */
+    void SelectCameraBehaviour(
+        const wxString& cameraId,
+        const wxString& cameraBehaviour
+    );
+
     /** @brief Appends an individual camera. */
     void AppendCamera(
         const std::shared_ptr<ICameraInfo>& camera,
         const wxArrayString& camBehaviours
     );
-
-    /** @brief Focuses selection focus on a specific camera. */
-    void SelectCamera(const wxString& cameraId);
 
     /** @brief Gets selected camera, std::nullopt otherwise */
     std::optional<wxString> GetSelectedCamera() const;

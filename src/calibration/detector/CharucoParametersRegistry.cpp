@@ -3,13 +3,13 @@
 #include <parameter/numeric/ParameterNumeric.hpp>
 #include <parameter/enum/ParameterEnum.hpp>
 #include <parameter/bool/ParameterBool.hpp>
-#include "ArucoParametersRegistry.hpp"
+#include "ArucoFamilyParametersRegistry.hpp"
 #include "CharucoParameters.hpp"
 
 
 /////////////////////////////////////////////////////////////
 
-const std::string CharucoParametersRegistry::CATEGORY{ ArucoParametersRegistry::CATEGORY() + Parameter::CATEGORY_SEP + "charuco" };
+const std::string CharucoParametersRegistry::CATEGORY{ ArucoFamilyParametersRegistry::CATEGORY() + Parameter::CATEGORY_SEP + "charuco" };
 
 const std::string CharucoParametersRegistry::CATEGORY_GEOMETRY{ CATEGORY + Parameter::CATEGORY_SEP + "geometry" };
 
@@ -41,25 +41,6 @@ void CharucoParametersRegistry::registerAllParameters()
 			"Square size",
 			"mm",
 			"Specifies the physical size of one square on the chessboard pattern, expressed in real-world units. This value is used to compute the 3D coordinates of the calibration points and therefore determines the scale of the resulting camera calibration. The unit must match the one used for calibration outputs."
-		);
-
-		registerParameter(
-			aParam->getParameterView()
-		);
-	}
-
-	// Dictionary
-	{
-		std::shared_ptr<Parameter> aParam = ParameterEnum::create(
-			"dictionary",
-			CharucoParametersRegistry::CATEGORY_GEOMETRY,
-			AccessMode::READWRITE,
-			VisibilityLevel::BASIC,
-			UtilityFunctions::enumValuesToIntMap<CharucoDictionaries>(),
-			cv::aruco::PredefinedDictionaryType::DICT_4X4_50,
-			"Dictionary",
-			std::nullopt,
-			"Each dictionary indicates the number of bits and the number of markers contained."
 		);
 
 		registerParameter(
@@ -104,22 +85,5 @@ void CharucoParametersRegistry::registerAllParameters()
 		registerParameter(
 			aParam->getParameterView()
 		);
-	}
-
-	// Corner Refinement Method
-	{
-		std::shared_ptr<Parameter> aParam = ParameterEnum::create(
-			"corner_refinement_method",
-			CharucoParametersRegistry::CATEGORY_DETECTION,
-			AccessMode::READWRITE,
-			VisibilityLevel::ADVANCED,
-			UtilityFunctions::enumValuesToIntMap<CharucoCornerRefineMethod>(),
-			CharucoParameters::Detection::Defaults::arucoDetector.cornerRefinementMethod,
-			"Corner refinement method",
-			std::nullopt,
-			"Method used for corner refinement."
-		);
-
-		registerParameter(aParam->getParameterView());
 	}
 }

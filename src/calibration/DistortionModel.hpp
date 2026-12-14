@@ -8,7 +8,7 @@
  * @brief Manages camera lens distortion coefficients .
  *
  * This class wraps OpenCV's distortion coefficient conventions. It ensures that the
- * underlying 'cv::Mat' (of type 'CV_64F') matches the expected size for the chosen model type.
+ * underlying 'std::vector<double>' matches the expected size for the chosen model type.
  */
 class DistortionModel
 {
@@ -39,10 +39,10 @@ public:
     DistortionModel(Type distType);
 
     /**
-	* @brief Initializes a model from an existing matrix of coefficients, validiting it. See 'validateDistCoeffs()' for details.
-    * @param distCoeffs A 1xN or Nx1 cv::Mat of type CV_64F.
+	* @brief Initializes a model from an existing vector of coefficients, validiting it. See 'validateDistCoeffs()' for details.
+    * @param distCoeffs A vector of double.
     */
-    DistortionModel(const cv::Mat& distCoeffs);
+    DistortionModel(const std::vector<double>& distCoeffs);
 
     ~DistortionModel() = default;
 
@@ -90,6 +90,13 @@ public:
 
 
     //-----------------------------------------------------------------------------
+    // Logical operators
+    //-----------------------------------------------------------------------------
+
+    bool operator==(const DistortionModel& other) const = default;
+
+
+    //-----------------------------------------------------------------------------
     // Class operators
     //-----------------------------------------------------------------------------
 
@@ -100,13 +107,13 @@ public:
     static std::optional<Type> coeffsCountToDistortionType(size_t coeffs);
 
     /**
-     * @brief Validates if the provided matrix matches the current model's requirements.
-     * @throw std::invalid_argument if the matrix is malformed.
+     * @brief Validates if the provided vector matches the current model's requirements.
+     * @throw std::invalid_argument if the vector is malformed.
      */
-    static void validateDistCoeffs(const cv::Mat& distCoeffs);
+    static void validateDistCoeffs(const std::vector<double>& distCoeffs);
 
-    /** @brief Returns the underlying matrix of coefficients. */
-    const cv::Mat& coeffs() const;
+    /** @brief Returns the underlying vector of coefficients. */
+    const std::vector<double>& coeffs() const;
 
     /** @brief Returns the current model type. */
     Type type() const;
@@ -114,13 +121,20 @@ public:
     /** @brief Returns the number of coefficients in the current model. */
     size_t coeffsCount() const;
 
+    /**
+     * @brief Returns the coefficient at the given index.
+     * @param index Zero-based coefficient index.
+     * @return The coefficient, or 0.0 if the index is not part of this model.
+     */
+    double coeffOrZero(size_t index) const noexcept;
+
 private:
-    // Internal helper to allocate the correctly sized cv::Mat.
+    // Internal helper to allocate the correctly sized vector.
     void createDistortionCoefficients();
 
 private:
     // Distortion coefficients (k1,k2,p1,p2,k3[[,k4,k5,k6[,s1,s2,s3,s4[,tx,ty]]]])
-    cv::Mat distCoeffs_;
+    std::vector<double> distCoeffs_;
 
     Type distType_;
 };

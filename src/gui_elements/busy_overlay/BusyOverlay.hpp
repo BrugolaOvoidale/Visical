@@ -61,6 +61,8 @@ public:
     void UseSpinner();
 
 private:
+    void BuildUI();
+
     // Recalculates and adjusts the window position and size to match its target parent.
     void UpdatePosition();
 
@@ -80,9 +82,6 @@ private:
 
     // Minimizes or restores the overlay cleanly alongside the parent frame state.
     void OnParentIconize(wxIconizeEvent& evt);
-
-    // Close this overlay when target window is destroyed
-    void OnTargetWindowDestroyed(wxWindowDestroyEvent& evt);
 
 private:
     // The immediate target parent control window frame.

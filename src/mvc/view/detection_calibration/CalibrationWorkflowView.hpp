@@ -1,14 +1,12 @@
-﻿#pragma once
-#include <wx/frame.h>
+#pragma once
+#include <gui_elements/marked_notebook/MarkedNotebook.hpp>
 #include "../BaseView.hpp"
 
 
 // Forward declarations
 class SetupPage;
-class DetectionPage;
-class CalibrationPage;
-class wxNotebook;
-class wxBookCtrlEvent;
+class MonocularPage;
+class MultiCameraPage;
 
 
 /**
@@ -18,7 +16,7 @@ class wxBookCtrlEvent;
  * navigation and acts as the parent container for individual steps:
  * Setup, Detection, and Calibration.
  */
-class CalibrationWorkflowView : public BaseView, public wxFrame
+class CalibrationWorkflowView : public BaseView, public MarkedNotebook
 {
 public:
     //-----------------------------------------------------------------------------
@@ -31,8 +29,12 @@ public:
      * @param startShowed If true, immediately calls Show() to render the window.
      */
     CalibrationWorkflowView(
-        const wxString& title,
-        bool startShowed = true
+        wxWindow* parent,
+        wxWindowID winid = wxID_ANY,
+        const wxPoint& pos = wxDefaultPosition,
+        const wxSize& size = wxDefaultSize,
+        long style = wxTAB_TRAVERSAL | wxNO_BORDER,
+        const wxString& name = wxASCII_STR(wxPanelNameStr)
     );
 
     ~CalibrationWorkflowView() = default;
@@ -45,38 +47,19 @@ public:
     /** @brief Returns a pointer to the Setup workflow step panel. */
     SetupPage* GetSetupPage() const;
 
-    /** @brief Returns a pointer to the Detection workflow step panel. */
-    DetectionPage* GetDetectionPage() const;
+    /** @brief Returns a pointer to the Monocular workflow step panel. */
+    MonocularPage* GetMonocularPage() const;
 
-    /** @brief Returns a pointer to the Calibration workflow step panel. */
-    CalibrationPage* GetCalibrationPage() const;
-
-    /**
-     * @brief Programmatically changes the visible tab to the specified page panel.
-     * @param page Pointer to the child window step panel.
-     * @return The zero-based index of the newly active page, or 'wxNOT_FOUND' if navigation failed.
-     */
-    int GoToPage(wxWindow* page);
+    /** @brief Returns a pointer to the Multi-camera workflow step panel. */
+    MultiCameraPage* GetMultiCameraPage() const;
 
 private:
-    //-----------------------------------------------------------------------------
-    // Events
-    //-----------------------------------------------------------------------------
-
-    void OnPageChanged(wxBookCtrlEvent& event);
-
-    void OnShowDebugFrame(wxCommandEvent& event);
-
-    void OnClose(wxCloseEvent& event);
+    void BuildUI();
 
 private:
-    wxNotebook* m_notebook;
-
-    int m_currPage{ wxNOT_FOUND };
-
 	SetupPage* m_setupPage;
 
-	DetectionPage* m_detectionPage;
+    MonocularPage* m_monocularPage;
 
-	CalibrationPage* m_calibrationPage;
+    MultiCameraPage* m_multiCameraPage;
 };

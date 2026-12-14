@@ -42,6 +42,12 @@ public:
 		const std::string& category
 	) const;
 
+	/**
+	 * @brief Retrievesthe underlying parameters map.
+	 * @return A ParameterInfoMap object.
+	 */
+	const ParameterInfoMap& getMap() const;
+
 protected:
 	// Adds a parameter to the internal map. See 'ParameterInfoMap::addParameter()' for more details
 	void registerParameter(const std::shared_ptr<ParameterInfo>& parameter);

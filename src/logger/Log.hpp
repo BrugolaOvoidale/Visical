@@ -20,10 +20,10 @@ public:
 
     /** @brief Severity levels for log filtering and display. */
     enum class Level {
-        LVL_DEBUG,      ///< Fine-grained informational events that are most useful to debug an application.
-        LVL_INFO,       ///< Informational messages that highlight the progress of the application.
-        LVL_WARNING,    ///< Potentially harmful situations.
-        LVL_ERROR       ///< Error events that might still allow the application to continue running.
+        DEBUG,      ///< Fine-grained informational events that are most useful to debug an application.
+        INFO,       ///< Informational messages that highlight the progress of the application.
+        WARNING,    ///< Potentially harmful situations.
+        ERR         ///< Error events that might still allow the application to continue running.
     };
 
     /**
@@ -74,12 +74,12 @@ public:
      */
     Log(
         std::string what,
-        Level level = Level::LVL_DEBUG,
+        Level level = Level::DEBUG,
         const std::source_location& location = std::source_location::current()
     );
     Log(
         const char* what,
-        Level level = Level::LVL_DEBUG,
+        Level level = Level::DEBUG,
         const std::source_location& location = std::source_location::current()
     );
 
@@ -123,9 +123,9 @@ private:
 template <>
 struct EnumTraits<Log::Level> {
     static constexpr std::array<std::pair<Log::Level, const char*>, 4> values{ {
-    {Log::Level::LVL_DEBUG, "DEBUG"},
-    {Log::Level::LVL_INFO, "INFO"},
-    {Log::Level::LVL_WARNING, "WARNING"},
-    {Log::Level::LVL_ERROR, "ERROR"},
+    {Log::Level::DEBUG, "DEBUG"},
+    {Log::Level::INFO, "INFO"},
+    {Log::Level::WARNING, "WARNING"},
+    {Log::Level::ERR, "ERROR"},
     } };
 };

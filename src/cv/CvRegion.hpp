@@ -165,6 +165,12 @@ public:
      * @brief Performs a morphological dilation using a circular kernel.
      * @param radius The radius of the circular structuring element.
      */
+    CvRegion intersect(const cv::Rect& rect) const;
+
+    /**
+     * @brief Performs a morphological dilation using a circular kernel.
+     * @param radius The radius of the circular structuring element.
+     */
     CvRegion dilationCircle(double radius) const;
 
     /**

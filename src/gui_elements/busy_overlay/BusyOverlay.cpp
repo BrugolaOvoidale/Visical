@@ -8,42 +8,19 @@
 
 
 BusyOverlay::BusyOverlay(wxWindow* target)
-    : wxFrame(nullptr, wxID_ANY, wxEmptyString,
+    : wxFrame(wxGetTopLevelParent(target), wxID_ANY, wxEmptyString,
         wxDefaultPosition, wxDefaultSize,
-        wxWANTS_CHARS | wxFRAME_NO_TASKBAR | wxSTAY_ON_TOP | wxFRAME_TOOL_WINDOW | wxBORDER_NONE),
+        wxWANTS_CHARS | wxFRAME_NO_TASKBAR | wxFRAME_TOOL_WINDOW | wxFRAME_FLOAT_ON_PARENT | wxBORDER_NONE),
     m_target(target)
 {
-    SetBackgroundStyle(wxBG_STYLE_PAINT);
-    SetTransparent(150); // semi-transparent
-
-    wxBoxSizer* sizer = new wxBoxSizer(wxVERTICAL);
-
-    // Spinner
-    m_spinner = new wxActivityIndicator(this);
-    m_spinner->SetBackgroundColour(wxColour(128, 128, 128, 100));
-
-    // Override text instead of spinner
-    m_text = new wxStaticText(this, wxID_ANY, DEFAULT_LOADING);
-    m_text->SetBackgroundColour(wxColour(10, 10, 10, 200));
-    m_text->SetForegroundColour(*wxWHITE);
-
-    wxFont font = m_text->GetFont();
-    font.SetWeight(wxFONTWEIGHT_BOLD);
-    m_text->SetFont(font);
-
-
-    sizer->AddStretchSpacer();
-    sizer->Add(m_text, 0, wxALIGN_CENTER);
-    sizer->Add(m_spinner, 0, wxALIGN_CENTER);
-    sizer->AddStretchSpacer();
-    SetSizer(sizer);
+    BuildUI();
 
     Hide();
 
     // Parent events
     m_target->Bind(wxEVT_SIZE, &BusyOverlay::OnParentUpdate, this);
     m_target->Bind(wxEVT_SHOW, &BusyOverlay::OnParentShow, this);
-    m_target->Bind(wxEVT_MOVE,    &BusyOverlay::OnParentUpdate, this);
+    m_target->Bind(wxEVT_MOVE, &BusyOverlay::OnParentUpdate, this);
 
     // Top-level parent move
     m_topParent = wxStaticCast(wxGetTopLevelParent(m_target), wxTopLevelWindowBase);
@@ -56,8 +33,6 @@ BusyOverlay::BusyOverlay(wxWindow* target)
 
     // Paint
     Bind(wxEVT_PAINT, &BusyOverlay::OnPaint, this);
-    m_target->Bind(wxEVT_DESTROY, &BusyOverlay::OnTargetWindowDestroyed, this);
-    //Bind(wxEVT_ERASE_BACKGROUND, [](wxEraseEvent&) {}); // prevent flicker
 }
 
 //////////////////////////////////////////
@@ -86,9 +61,7 @@ void BusyOverlay::ShowOverlay(bool show)
                 m_text->Show();
         }
 
-        Show();
-
-        Raise();
+        ShowWithoutActivating();
     }
     else
     {
@@ -122,6 +95,34 @@ void BusyOverlay::UseSpinner()
 
 //////////////////////////////////////////
 
+void BusyOverlay::BuildUI()
+{
+    SetBackgroundStyle(wxBG_STYLE_PAINT);
+    SetTransparent(150); // semi-transparent
+
+    wxBoxSizer* sizer = new wxBoxSizer(wxVERTICAL);
+
+    // Spinner
+    m_spinner = new wxActivityIndicator(this);
+    m_spinner->SetBackgroundColour(wxColour(128, 128, 128, 100));
+
+    // Override text instead of spinner
+    m_text = new wxStaticText(this, wxID_ANY, DEFAULT_LOADING);
+    m_text->SetBackgroundColour(wxColour(10, 10, 10, 200));
+    m_text->SetForegroundColour(*wxWHITE);
+
+    wxFont font = m_text->GetFont();
+    font.SetWeight(wxFONTWEIGHT_BOLD);
+    m_text->SetFont(font);
+
+
+    sizer->AddStretchSpacer();
+    sizer->Add(m_text, 0, wxALIGN_CENTER);
+    sizer->Add(m_spinner, 0, wxALIGN_CENTER);
+    sizer->AddStretchSpacer();
+    SetSizer(sizer);
+}
+
 void BusyOverlay::UpdatePosition()
 {
     if (!m_target || !m_target->IsShown())
@@ -134,7 +135,7 @@ void BusyOverlay::UpdatePosition()
 
     // Ensure we stay on top of siblings
     if (IsShown())
-        Raise();
+        ShowWithoutActivating();
 
     Layout();
     Refresh();
@@ -176,14 +177,4 @@ void BusyOverlay::OnPaint(wxPaintEvent&)
     dc.SetPen(*wxTRANSPARENT_PEN);
 
     dc.DrawRectangle(GetClientRect());
-}
-
-void BusyOverlay::OnTargetWindowDestroyed(wxWindowDestroyEvent& evt)
-{
-    if (evt.GetId() != m_target->GetId())
-        return;
-
-    Close();
-
-    evt.Skip();
 }

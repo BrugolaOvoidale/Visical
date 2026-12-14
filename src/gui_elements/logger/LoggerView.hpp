@@ -1,10 +1,12 @@
 #pragma once
+#include <memory>
 #include <wx/frame.h>
 
 
 /////////////////////////////////////////////////////
 
 wxDECLARE_EVENT(EVT_SELECT_MESSAGE, wxCommandEvent);
+wxDECLARE_EVENT(EVT_CLEAR_MESSAGES, wxCommandEvent);
 
 /////////////////////////////////////////////////////
 
@@ -13,8 +15,7 @@ wxDECLARE_EVENT(EVT_SELECT_MESSAGE, wxCommandEvent);
 class wxDataViewEvent;
 class wxDataViewListCtrl;
 class Log;
-class Message;
-class MessageTask;
+class IMessage;
 class MessageContext;
 
 
@@ -79,16 +80,22 @@ public:
     void UpdateLogs(const std::vector<Log>& logs);
 
     /**
+     * @brief Remove a log row from the log panel.
+     * @param row The log to remove.
+     */
+    void RemoveLog(unsigned int row);
+
+    /**
      * @brief Updates or appends a general tracking message row in the message panel.
      * @param msg The updated data payload of the message.
      */
-    void UpdateMessage(const Message& msg);
+    void UpdateMessage(const std::shared_ptr<IMessage>& msg);
 
     /**
-     * @brief Updates or appends a tracking message associated specifically with an active task.
-     * @param msg The updated task-level message data.
+     * @brief Remove a message row from the message panel.
+     * @param row The message to remove.
      */
-    void UpdateMessage(const MessageTask& msg);
+    void RemoveMessage(unsigned int row);
 
     /**
      * @brief Refreshes the detailed log subset related directly to the currently selected message.
@@ -114,6 +121,9 @@ private:
 
     // Low-level worker implementation to push structured log rows to a target view control.
     void DoUpdateLogs(const Log& logs, wxDataViewListCtrl* list);
+
+    // Event handler for copy "What" cell to clipboard.
+    void OnListKeyDown(wxKeyEvent& event);
 
     // Event handler triggered via UI control/button to clear the general logs panel.
     void OnClearLog(wxCommandEvent& event);

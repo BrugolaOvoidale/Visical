@@ -1,6 +1,5 @@
 #include "CvPainter.hpp"
 #include "CvImage.hpp"
-#include "CvRegion.hpp"
 #include "CvContour.hpp"
 
 
@@ -47,6 +46,71 @@ CvPainter& CvPainter::applyLUT(
     cv::applyColorMap(processedMat, mat, colormapType);
 
     img = CvImage(mat);
+
+    return *this;
+}
+
+CvPainter& CvPainter::overlay(
+    CvImage& background,
+    const CvImage& overlay,
+    const std::optional<CvRegion>& mask)
+{
+    cv::Mat bkgMat = background.mat();
+    cv::Mat ovrMat = overlay.mat();
+
+    if (bkgMat.empty() || ovrMat.empty())
+        return *this;
+
+    CV_Assert(bkgMat.type() == ovrMat.type());
+
+    // Global bounds of both images.
+    const cv::Rect dstBounds(background.origin(), bkgMat.size());
+    const cv::Rect srcBounds(overlay.origin(), ovrMat.size());
+
+    // Start with the intersection of the two images.
+    cv::Rect overlap = dstBounds & srcBounds;
+
+    if (mask.has_value())
+    {
+        // The mask is expressed in global coordinates.
+        const cv::Rect maskBounds = mask->boundingBox();
+
+        // Limit the overlay to the mask's bounding box.
+        overlap &= maskBounds;
+    }
+
+    if (overlap.empty())
+        return *this;
+
+    // Convert global coordinates to local image coordinates.
+    const cv::Rect dstRoi(
+        overlap.tl() - background.origin(),
+        overlap.size()
+    );
+
+    const cv::Rect srcRoi(
+        overlap.tl() - overlay.origin(),
+        overlap.size()
+    );
+
+    // Clone in case source and destination share pixel storage.
+    const cv::Mat pixels = ovrMat(srcRoi).clone();
+    cv::Mat destination = bkgMat(dstRoi);
+
+    if (mask.has_value())
+    {
+        const cv::Rect maskRoi(
+            overlap.tl() - mask->boundingBox().tl(),
+            overlap.size()
+        );
+
+        const cv::Mat maskPixels = mask->mask()(maskRoi);
+        pixels.copyTo(destination, maskPixels);
+    }
+    else
+    {
+        pixels.copyTo(destination);
+    }
 
     return *this;
 }
@@ -99,6 +163,18 @@ CvPainter& CvPainter::drawPoints(
             img,
             cv::Point(static_cast<int>(std::round(p.x)), static_cast<int>(std::round(p.y)))
         );
+    }
+
+    return *this;
+}
+
+CvPainter& CvPainter::drawPoints(
+    CvImage& img,
+    const std::vector<std::vector<cv::Point2f>>& pts)
+{
+    for (const auto& vec : pts)
+    {
+        drawPoints(img, vec);
     }
 
     return *this;
@@ -383,7 +459,7 @@ int CvPainter::getThickness() const
     return thickness_;
 }
 
-int CvPainter::getLineType() const
+cv::LineTypes CvPainter::getLineType() const
 {
     return lineType_;
 }

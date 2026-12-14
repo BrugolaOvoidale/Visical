@@ -105,10 +105,10 @@ public:
     // Flags to fix K6 radial distortion coefficient
     bool fixK6{ Defaults::fixK6 };
 
-    // If true, fixes the thin prism distortion coefficients (s1, s2, s3, s4). */
+    // If true, fixes the thin prism distortion coefficients (s1, s2, s3, s4).
     bool fixS1S2S3S4{ Defaults::fixS1S2S3S4 };
 
-    // If true, fixes the tilted sensor coefficients (tauX, tauY). */
+    // If true, fixes the tilted sensor coefficients (tauX, tauY).
     bool fixTauXTauY{ Defaults::fixTauXTauY };
 };
 

@@ -394,6 +394,29 @@ double CvRegion::diameterRegionMean() const
     return (count > 0) ? (sumDiam / count) : 0.0;
 }
 
+CvRegion CvRegion::intersect(const cv::Rect& rect) const
+{
+    const cv::Rect newBB = boundingBox_ & rect;
+
+    if (newBB.width <= 0 || newBB.height <= 0)
+    {
+        return CvRegion(); // empty region
+    }
+
+    // newBB is guaranteed to be a subrect of boundingBox_ (since it's
+    // an intersection with boundingBox_), so this local rect is valid
+    // against mask_'s extents.
+    const cv::Rect localRect(
+        newBB.x - boundingBox_.x,
+        newBB.y - boundingBox_.y,
+        newBB.width,
+        newBB.height);
+
+    cv::Mat newMask = mask_(localRect).clone();
+
+    return CvRegion(newMask, newBB);
+}
+
 CvRegion CvRegion::dilationCircle(double radius) const
 {
     int r = static_cast<int>(std::ceil(radius));

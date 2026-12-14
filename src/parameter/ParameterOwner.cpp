@@ -3,6 +3,72 @@
 #include "ParameterUtils.hpp"
 
 
+// Concrete implementation of ParameterOwnerInfo used to provide a read-only interface to a ParameterOwner.
+class ParameterOwnerInfoImpl : public virtual ParameterOwnerInfo
+{
+public:
+    ParameterOwnerInfoImpl(const std::shared_ptr<const ParameterOwner>& owner)
+        : owner_(owner)
+    {
+        if (!owner_)
+        {
+            throw (std::invalid_argument("owner is nullptr"));
+        }
+    }
+
+    bool isParameterDirty(
+        const std::string& paramId,
+        const std::string& categoryId) const
+    {
+        return owner_->isParameterDirty(paramId, categoryId);
+    }
+
+    std::shared_ptr<ParameterInfo> getParameter(
+        const std::string& paramId,
+        const std::string& categoryId) const
+    {
+        return owner_->getParameter(paramId, categoryId);
+    }
+
+    std::vector<std::shared_ptr<ParameterInfo>> getFilteredParams(
+        const std::optional<std::string>& category,
+        std::optional<VisibilityLevel> visibility,
+        bool inAlphabeticalOrder) const
+    {
+        return owner_->getFilteredParams(category, visibility, inAlphabeticalOrder);
+    }
+
+    std::shared_ptr<ParameterInfo> getDefaultParameter(
+        const std::string& paramId,
+        const std::string& categoryId) const
+    {
+        return owner_->getDefaultParameter(paramId, categoryId);
+    }
+
+    std::vector<std::shared_ptr<ParameterInfo>> getDefaultFilteredParams(
+        const std::optional<std::string>& category,
+        std::optional<VisibilityLevel> visibility,
+        bool inAlphabeticalOrder) const
+    {
+        return owner_->getDefaultFilteredParams(category, visibility, inAlphabeticalOrder);
+    }
+
+    std::vector<std::string> getAllCategories() const
+    {
+        return owner_->getAllCategories();
+    }
+
+    std::vector<VisibilityLevel> getAllVisibilityLevels() const
+    {
+        return owner_->getAllVisibilityLevels();
+    }
+
+private:
+    std::shared_ptr<const ParameterOwner> owner_;
+};
+
+//////////////////////////////////////////////////////////////////////////////////////////////
+
 std::shared_ptr<ParameterOwnerInfo> ParameterOwner::getParameterOwnerView() const
 {
     return std::static_pointer_cast<ParameterOwnerInfo>(
@@ -18,16 +84,16 @@ TaskResult ParameterOwner::setParameter(
     std::shared_ptr<Parameter> param = getCurrentWritableParam(paramId, categoryId);
     if (!param)
     {
-        return { false, { "Parameter " + paramId + " in category " + categoryId + " does not exist in cache", Log::Level::LVL_ERROR } };
+        return { false, { "Parameter " + paramId + " in category " + categoryId + " does not exist in cache", Log::Level::ERR } };
     }
     if (!param->isWritable())
     {
-        return { false, { "Parameter " + paramId + " in category " + categoryId + " is not writable", Log::Level::LVL_ERROR } };
+        return { false, { "Parameter " + paramId + " in category " + categoryId + " is not writable", Log::Level::ERR } };
     }
     const DataType dataType = param->dataType();
     if (dataType != DataType::STRING && dataType != DataType::ENUMERATION)
     {
-        return { false,  { "Parameter " + paramId + " in category " + categoryId + " is neither string nor enumaration", Log::Level::LVL_ERROR } };
+        return { false,  { "Parameter " + paramId + " in category " + categoryId + " is neither string nor enumeration", Log::Level::ERR } };
     }
 
     bool isDirty = getDefaultParameter(paramId, categoryId)->getValue<std::string>() != value;
@@ -47,16 +113,16 @@ TaskResult ParameterOwner::setParameter(
     std::shared_ptr<Parameter> param = getCurrentWritableParam(paramId, categoryId);
     if (!param)
     {
-        return { false, { "Parameter " + paramId + " in category " + categoryId + " does not exist in cache", Log::Level::LVL_ERROR } };
+        return { false, { "Parameter " + paramId + " in category " + categoryId + " does not exist in cache", Log::Level::ERR } };
     }
     if (!param->isWritable())
     {
-        return { false, { "Parameter " + paramId + " in category " + categoryId + " is not writable", Log::Level::LVL_ERROR } };
+        return { false, { "Parameter " + paramId + " in category " + categoryId + " is not writable", Log::Level::ERR } };
     }
     const DataType dataType = param->dataType();
     if (dataType != DataType::INTEGER && dataType != DataType::ENUMERATION)
     {
-        return { false,  { "Parameter " + paramId + " in category " + categoryId + " is neither int nor enumaration", Log::Level::LVL_ERROR } };
+        return { false,  { "Parameter " + paramId + " in category " + categoryId + " is neither int nor enumeration", Log::Level::ERR } };
     }
 
     bool isDirty = getDefaultParameter(paramId, categoryId)->getValue<int>() != value;
@@ -76,15 +142,15 @@ TaskResult ParameterOwner::setParameter(
     std::shared_ptr<Parameter> param = getCurrentWritableParam(paramId, categoryId);
     if (!param)
     {
-        return { false, { "Parameter " + paramId + " in category " + categoryId + " does not exist in cache", Log::Level::LVL_ERROR } };
+        return { false, { "Parameter " + paramId + " in category " + categoryId + " does not exist in cache", Log::Level::ERR } };
     }
     if (!param->isWritable())
     {
-        return { false, { "Parameter " + paramId + " in category " + categoryId + " is not writable", Log::Level::LVL_ERROR } };
+        return { false, { "Parameter " + paramId + " in category " + categoryId + " is not writable", Log::Level::ERR } };
     }
     if (param->dataType() != DataType::DOUBLE)
     {
-        return { false, { "Parameter " + paramId + " in category " + categoryId + " is not double", Log::Level::LVL_ERROR } };
+        return { false, { "Parameter " + paramId + " in category " + categoryId + " is not double", Log::Level::ERR } };
     }
 
     bool isDirty = getDefaultParameter(paramId, categoryId)->getValue<double>() != value;
@@ -104,15 +170,15 @@ TaskResult ParameterOwner::setParameter(
     std::shared_ptr<Parameter> param = getCurrentWritableParam(paramId, categoryId);
     if (!param)
     {
-        return { false, { "Parameter " + paramId + " in category " + categoryId + " does not exist in cache", Log::Level::LVL_ERROR } };
+        return { false, { "Parameter " + paramId + " in category " + categoryId + " does not exist in cache", Log::Level::ERR } };
     }
     if (!param->isWritable())
     {
-        return { false, { "Parameter " + paramId + " in category " + categoryId + " is not writable", Log::Level::LVL_ERROR } };
+        return { false, { "Parameter " + paramId + " in category " + categoryId + " is not writable", Log::Level::ERR } };
     }
     if (param->dataType() != DataType::BOOLEAN)
     {
-        return { false, { "Parameter " + paramId + " in category " + categoryId + " is not bool", Log::Level::LVL_ERROR } };
+        return { false, { "Parameter " + paramId + " in category " + categoryId + " is not bool", Log::Level::ERR } };
     }
 
     bool isDirty = getDefaultParameter(paramId, categoryId)->getValue<bool>() != value;
@@ -139,11 +205,11 @@ TaskResult ParameterOwner::setParameter(
     std::shared_ptr<Parameter> param = getCurrentWritableParam(paramId, categoryId);
     if (!param)
     {
-        return { false, { "Parameter " + paramId + " in category " + categoryId + " does not exist in cache", Log::Level::LVL_ERROR } };
+        return { false, { "Parameter " + paramId + " in category " + categoryId + " does not exist in cache", Log::Level::ERR } };
     }
     if (!param->isWritable())
     {
-        return { false, { "Parameter " + paramId + " in category " + categoryId + " is not writable", Log::Level::LVL_ERROR } };
+        return { false, { "Parameter " + paramId + " in category " + categoryId + " is not writable", Log::Level::ERR } };
     }
 
     TaskResult setRes;
@@ -157,7 +223,7 @@ TaskResult ParameterOwner::setParameter(
             }
             else
             {
-                setRes = { false, { "Parameter " + paramId + " in category " + categoryId + " requires an int value", Log::Level::LVL_ERROR } };
+                setRes = { false, { "Parameter " + paramId + " in category " + categoryId + " requires an int value", Log::Level::ERR } };
             }
 
             break;
@@ -169,7 +235,7 @@ TaskResult ParameterOwner::setParameter(
             }
             else
             {
-                setRes = { false, { "Parameter " + paramId + " in category " + categoryId + " requires a double value", Log::Level::LVL_ERROR } };
+                setRes = { false, { "Parameter " + paramId + " in category " + categoryId + " requires a double value", Log::Level::ERR } };
             }
 
             break;
@@ -181,7 +247,7 @@ TaskResult ParameterOwner::setParameter(
             }
             else
             {
-                setRes = { false, { "Parameter " + paramId + " in category " + categoryId + " requires a bool value", Log::Level::LVL_ERROR } };
+                setRes = { false, { "Parameter " + paramId + " in category " + categoryId + " requires a bool value", Log::Level::ERR } };
             }
 
             break;
@@ -193,7 +259,7 @@ TaskResult ParameterOwner::setParameter(
             }
             else
             {
-                setRes = { false, { "Parameter " + paramId + " in category " + categoryId + " requires a string value", Log::Level::LVL_ERROR } };
+                setRes = { false, { "Parameter " + paramId + " in category " + categoryId + " requires a string value", Log::Level::ERR } };
             }
 
             break;
@@ -205,7 +271,7 @@ TaskResult ParameterOwner::setParameter(
             }
             else
             {
-                setRes = { false, { "Parameter " + paramId + " in category " + categoryId + " requires a int or string value", Log::Level::LVL_ERROR } };
+                setRes = { false, { "Parameter " + paramId + " in category " + categoryId + " requires a int or string value", Log::Level::ERR } };
             }
 
             break;
@@ -216,7 +282,7 @@ TaskResult ParameterOwner::setParameter(
             break;
 
         default:
-            setRes = { false, { "Parameter " + paramId + " in category " + categoryId + " has an unsupported data type", Log::Level::LVL_ERROR } };
+            setRes = { false, { "Parameter " + paramId + " in category " + categoryId + " has an unsupported data type", Log::Level::ERR } };
 			
             break;
     }
@@ -231,6 +297,62 @@ TaskResult ParameterOwner::setParameters(const std::vector<DTO>& params)
     for (const auto& dto : params)
     {
         TaskResult r = setParameter(dto.paramId, dto.categoryId, dto.value);
+        
+        UtilityFunctions::moveInto(r.takeLogs(), logs);
+	}
+
+	return { true, std::move(logs) };
+}
+
+TaskResult ParameterOwner::setParameters(const std::vector<std::shared_ptr<ParameterInfo>>& params)
+{
+    std::vector<Log> logs;
+
+    for (const auto& p : params)
+    {
+        std::variant<std::monostate, std::string, int, double, bool> value;
+
+        switch (p->dataType())
+        {
+            case DataType::INTEGER:
+                value = p->getValue<int>();
+
+                break;
+
+            case DataType::BOOLEAN:
+                value = p->getValue<bool>();
+
+                break;
+
+            case DataType::DOUBLE:
+                value = p->getValue<double>();
+
+                break;
+
+            case DataType::ENUMERATION:
+                value = p->getValue<int>();
+
+                break;
+
+            case DataType::STRING:
+                value = p->getValue<std::string>();
+
+                break;
+
+            case DataType::COMMAND:
+                value = std::monostate();
+
+                break;
+
+            default:
+                logs.emplace_back(
+                    "Parameter " + p->name() + " in category " + p->category() + " has an unsupported data type", Log::Level::ERR
+                );
+
+                break;
+        }
+
+        TaskResult r = setParameter(p->name(), p->category(), value);
         
         UtilityFunctions::moveInto(r.takeLogs(), logs);
 	}
@@ -258,7 +380,7 @@ void ParameterOwner::saveParameters()
         if (currentP)
         {
             std::shared_ptr<Parameter> defaultP = getDefaultWritableParam(paramId, categoryId);
-            if (currentP)
+            if (defaultP)
             {
                 switch (defaultP->dataType())
                 {
@@ -302,11 +424,11 @@ TaskResult ParameterOwner::resetParameter(
     std::shared_ptr<Parameter> param = getCurrentWritableParam(paramId, categoryId);
     if (!param)
     {
-        return { false, { "Parameter " + paramId + " in category " + categoryId + " does not exist in cache", Log::Level::LVL_ERROR } };
+        return { false, { "Parameter " + paramId + " in category " + categoryId + " does not exist in cache", Log::Level::ERR } };
     }
     if (!param->isWritable())
     {
-        return { false, { "Parameter " + paramId + " in category " + categoryId + " is not writable", Log::Level::LVL_ERROR } };
+        return { false, { "Parameter " + paramId + " in category " + categoryId + " is not writable", Log::Level::ERR } };
     }
 
     std::shared_ptr<ParameterInfo> defaultParam = getDefaultParameter(paramId, categoryId);
@@ -383,14 +505,20 @@ bool ParameterOwner::isParameterDirty(
 
 std::shared_ptr<ParameterInfo> ParameterOwner::getParameter(
     const std::string& paramId,
-    const std::string& categoryId) const
+    const std::string& categoryId,
+    bool required) const
 {
     std::shared_lock lock(currentParametersMutex_);  // Shared (read) lock
 
     std::shared_ptr<Parameter> p = currentParameters_.getParameter(paramId, categoryId);
 
     if (!p)
-        return nullptr;
+    {
+        if (required)
+            throw std::logic_error("Missing parameter: " + paramId + ", " + categoryId);
+        else
+            return nullptr;
+    }
 
     return p->getParameterView();
 }
@@ -415,14 +543,20 @@ std::vector<std::shared_ptr<ParameterInfo>> ParameterOwner::getFilteredParams(
 
 std::shared_ptr<ParameterInfo> ParameterOwner::getDefaultParameter(
     const std::string& paramId,
-    const std::string& categoryId) const
+    const std::string& categoryId,
+    bool required) const
 {
     std::shared_lock lock(defaultParametersMutex_);  // Shared (read) lock
 
     std::shared_ptr<Parameter> p = defaultParameters_.getParameter(paramId, categoryId);
 
     if (!p)
-		return nullptr;
+    {
+        if (required)
+            throw std::logic_error("Missing parameter: " + paramId + ", " + categoryId);
+        else
+            return nullptr;
+    }
 
     return p->getParameterView();
 }
@@ -526,6 +660,29 @@ void ParameterOwner::initParameters(const std::vector<std::shared_ptr<ParameterI
     }
 }
 
+void ParameterOwner::addParameters(
+    const std::vector<std::shared_ptr<ParameterInfo>>& params)
+{
+    for (const auto& p : params)
+    {
+        auto newP = ParameterUtils::cloneToParameter(p);
+
+        std::scoped_lock lock(
+            defaultParametersMutex_,
+            currentParametersMutex_
+        );
+
+        if (defaultParameters_.getParameter(p->name(), p->category()) != nullptr ||
+            currentParameters_.getParameter(p->name(), p->category()) != nullptr)
+        {
+            continue;
+        }
+
+        defaultParameters_.addParameter(newP);
+        currentParameters_.addParameter(newP);
+    }
+}
+
 std::shared_ptr<Parameter> ParameterOwner::getDefaultWritableParam(
     const std::string& paramId,
     const std::string& categoryId) const
@@ -542,20 +699,6 @@ std::shared_ptr<Parameter> ParameterOwner::getCurrentWritableParam(
     std::shared_lock lock(currentParametersMutex_);  // Shared (read) lock
 
     return currentParameters_.getParameter(paramId, categoryId);
-}
-
-std::shared_ptr<ParameterInfo> ParameterOwner::getRequiredParameter(
-    const std::string& paramId,
-    const std::string& categoryId) const
-{
-    std::shared_ptr<ParameterInfo> p = getParameter(paramId, categoryId);
-
-    if (!p)
-    {
-        throw std::logic_error("Missing parameter: " + paramId + ", " + categoryId);
-    }
-
-    return p;
 }
 
 void ParameterOwner::markParamAsDirty(
@@ -591,63 +734,4 @@ void ParameterOwner::clearAllParameters()
         std::unique_lock lock(editedParamsMutex_);              // Exclusive (write) lock
         editedParams_.clear();
     }
-}
-
-
-////////////////////////////////////////////////////////////////
-
-
-ParameterOwner::ParameterOwnerInfoImpl::ParameterOwnerInfoImpl(const std::shared_ptr<const ParameterOwner>& owner) : owner_(owner)
-{
-    if (!owner_)
-    {
-        throw (std::invalid_argument("owner is nullptr"));
-    }
-}
-
-bool ParameterOwner::ParameterOwnerInfoImpl::isParameterDirty(
-    const std::string& paramId,
-    const std::string& categoryId) const
-{
-    return owner_->isParameterDirty(paramId, categoryId);
-}
-
-std::shared_ptr<ParameterInfo> ParameterOwner::ParameterOwnerInfoImpl::getParameter(
-    const std::string& paramId,
-    const std::string& categoryId) const
-{
-    return owner_->getParameter(paramId, categoryId);
-}
-
-std::vector<std::shared_ptr<ParameterInfo>> ParameterOwner::ParameterOwnerInfoImpl::getFilteredParams(
-    const std::optional<std::string>& category,
-    std::optional<VisibilityLevel> visibility,
-    bool inAlphabeticalOrder) const
-{
-    return owner_->getFilteredParams(category, visibility, inAlphabeticalOrder);
-}
-
-std::shared_ptr<ParameterInfo> ParameterOwner::ParameterOwnerInfoImpl::getDefaultParameter(
-    const std::string& paramId,
-    const std::string& categoryId) const
-{
-    return owner_->getDefaultParameter(paramId, categoryId);
-}
-
-std::vector<std::shared_ptr<ParameterInfo>> ParameterOwner::ParameterOwnerInfoImpl::getDefaultFilteredParams(
-    const std::optional<std::string>& category,
-    std::optional<VisibilityLevel> visibility,
-    bool inAlphabeticalOrder) const
-{
-    return owner_->getDefaultFilteredParams(category, visibility, inAlphabeticalOrder);
-}
-
-std::vector<std::string> ParameterOwner::ParameterOwnerInfoImpl::getAllCategories() const
-{
-    return owner_->getAllCategories();
-}
-
-std::vector<VisibilityLevel> ParameterOwner::ParameterOwnerInfoImpl::getAllVisibilityLevels() const
-{
-    return owner_->getAllVisibilityLevels();
 }

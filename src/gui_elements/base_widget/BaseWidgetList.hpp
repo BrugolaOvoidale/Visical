@@ -38,6 +38,9 @@ public:
     /** @brief Deselects the current widget, clearing the visual selection state. */
     void UnselectWidget();
 
+    /** @brief Returns the size of the list. */
+    size_t Count() const;
+
 protected:
     /**
      * @brief Protected constructor to ensure this class is only instantiated via a derived class.
@@ -59,6 +62,16 @@ protected:
 
     // Replaces the current set of widgets with a new collection.
     void SetWidgets(const std::vector<std::shared_ptr<BaseWidget>>& widgets);
+
+    //
+    std::shared_ptr<BaseWidget> GetWidget(wxUIntPtr widgetId) const;
+
+    /**
+    * @brief Retrieves a vector of camera widgets.
+    * @param insertionOrder if true, returning vector will be ordered by insertion.
+    * @return A vector of BaseWidget.
+    */
+    std::vector<std::shared_ptr<BaseWidget>> GetAllWidgets(bool insertionOrder = false);
 
     // Updates the scrollable area based on the cumulative height of all widgets.
     void UpdateVirtualSize();

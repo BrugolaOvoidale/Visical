@@ -3,6 +3,87 @@
 #include <parameter/ParameterUtils.hpp>
 
 
+constexpr int MAX_CONSECUTIVE_GRAB_FAILS = 3;
+
+class SoftwareParameters : public ParameterOwner, public std::enable_shared_from_this<SoftwareParameters>
+{
+public:
+    SoftwareParameters(const std::vector<std::shared_ptr<ParameterInfo>>& params = {}) { initParameters(params); }
+
+private:
+    std::shared_ptr<const ParameterOwner> getSharedParameterOwner() const override
+    {
+        return std::static_pointer_cast<const ParameterOwner>(
+            std::static_pointer_cast<const SoftwareParameters>(shared_from_this())
+        );
+    }
+};
+
+// Concrete implementation of ICamera used to provide a read-only interface to a ICamera.
+class ICameraInfoImpl : public ICameraInfo
+{
+public:
+    ICameraInfoImpl(const std::shared_ptr<const ICamera>& cam)
+        : cam_(cam)
+    {
+    }
+
+    std::shared_ptr<ParameterOwnerInfo> getParameterOwnerView() const
+    {
+        return cam_->getParameterOwnerView();
+    }
+
+    bool isDetected() const
+    {
+        return cam_->isDetected();
+    }
+
+    bool isConnected() const
+    {
+        return cam_->isConnected();
+    }
+
+    bool isGrabbing() const
+    {
+        return cam_->isGrabbing();
+    }
+
+    bool disconnectionRequested() const
+    {
+        return cam_->disconnectionRequested();
+    }
+
+    CameraState state() const
+    {
+        return cam_->state();
+    }
+
+    bool areParametersPersistent() const
+    {
+        return cam_->areParametersPersistent();
+    }
+
+    const std::string& interfaceId() const
+    {
+        return cam_->interfaceId();
+    }
+
+    const std::string& serial() const
+    {
+        return cam_->serial();
+    }
+
+    CameraInterface interfaceType() const
+    {
+        return cam_->interfaceType();
+    }
+
+private:
+    std::shared_ptr<const ICamera> cam_;
+};
+
+//////////////////////////////////////////////
+
 ICamera::ICamera(
     const std::string& serialNmb,
     const std::string& interfaceId,
@@ -11,12 +92,15 @@ ICamera::ICamera(
     interfaceId_(interfaceId),
     interfaceType_(interfaceType)
 {
+    imageBuffer_ = std::make_unique<Buffer<std::shared_ptr<const CvImage>>>(
+        std::make_unique<CountLimitPolicy<std::shared_ptr<const CvImage>>>(MAX_BUFFER_SIZE)
+    );
 }
 
 ICamera::~ICamera()
 {
     // TODO: log?
-    /*TaskResult shutdownRes = */doShutdown();
+    /*TaskResult shutdownRes = */shutdown();
 }
 
 //////////////////////////////////////////////
@@ -25,20 +109,72 @@ TaskResult ICamera::shutdown()
 {
     //TODO: class-wide flag for camera dead -> cannot call "setters"
 
-    if (isShuttingDown_.exchange(true))
+    std::optional<ActivityFlag::Scope> scope = shuttingDown_.tryScope();
+    if (!scope)
     {
-        return { false, { "Already trying to shutting down", Log::Level::LVL_INFO } };
+        return { false, { "Already trying to shutting down", Log::Level::INFO } };
     }
 
-    return doShutdown();
+    MessageTaskScoped msg(MSG_SHUTDOWN_CAMERA, msgDispatcher_, { { CAM_SERIAL, serial() } });
+
+    msg.start();
+
+    std::vector<Log> exitLogs;
+    bool workerDown = false;
+
+    if (isGrabbing() || startingGrab_.active())
+    {
+        // Safe here: shutdown() is never called from the worker thread.
+        TaskResult res = stopGrabSync();
+        UtilityFunctions::moveInto(res.takeLogs(), exitLogs);
+
+        if (isGrabbing())
+        {
+            // The loop did not stop in time. Kill the worker so the loop cannot run any more,
+            // then finalize ourselves: from now on we are the only thread touching the camera.
+            AsyncWorker::shutdown();
+            workerDown = true;
+
+            finalizeGrabLoop();
+        }
+    }
+
+    if (isConnected())
+    {
+        // doDisconnect() already performs the state transition on success.
+        TaskResult res = disconnectSync();
+        UtilityFunctions::moveInto(res.takeLogs(), exitLogs);
+
+        if (isConnected())
+        {
+            try
+            {
+                disconnectedState();
+            }
+            catch (const std::logic_error& ex)
+            {
+                exitLogs.push_back({ std::string("State transition error: ") + ex.what(), Log::Level::ERR });
+            }
+        }
+    }
+
+    if (!workerDown)
+    {
+        AsyncWorker::shutdown();
+    }
+
+    scope.reset();
+
+    msg.complete(exitLogs);
+
+    return { true, std::move(exitLogs) };
 }
 
 TaskEnqueueResult ICamera::check()
 {
     enqueueMessageTask(
         MSG_CHECK_CAMERA,
-        SourceId::none(),
-        { { CAM_SERIAL, serialNumber() } },
+        { { CAM_SERIAL, serial() } },
         &ICamera::doCheck,
         this
     );
@@ -50,53 +186,62 @@ TaskEnqueueResult ICamera::connect()
 {
     if (!isDetected())
     {
-        return { TaskEnqueueResult::Status::REJECTED, { "Camera not detected", Log::Level::LVL_ERROR } };
+        return { TaskEnqueueResult::Status::REJECTED, { "Camera not detected", Log::Level::ERR } };
     }
 
     if (isConnected())
     {
-        return { TaskEnqueueResult::Status::ALREADY_DONE, { "Camera already connected",  Log::Level::LVL_INFO } };
+        return { TaskEnqueueResult::Status::ALREADY_DONE, { "Camera already connected",  Log::Level::INFO } };
     }
 
-    if (isConnecting_.exchange(true))
+    std::optional<ActivityFlag::Scope> scope = connecting_.tryScope();
+    if (!scope)
     {
-        return { TaskEnqueueResult::Status::ALREADY_ACTIVE, { "Already trying to connect", Log::Level::LVL_INFO } };
+        return { TaskEnqueueResult::Status::ALREADY_ACTIVE, { "Already trying to connect", Log::Level::INFO } };
     }
 
     enqueueMessageTask(
         MSG_CONNECT_CAMERA,
-        SourceId::none(),
-        { { CAM_SERIAL, serialNumber() } },
+        { { CAM_SERIAL, serial() } },
         &ICamera::doConnect,
-        this
+        this,
+        std::move(scope)
     );
 
     return TaskEnqueueResult::Status::NO_ERRORS;
 }
 
+void ICamera::clearBuffer()
+{
+    std::unique_lock<std::shared_mutex> lock(bufferMutex_);
+
+    imageBuffer_->clear();
+}
+
 TaskEnqueueResult ICamera::disconnect()
 {
-    if (isGrabbing())
+    if (isGrabbing() || startingGrab_.active())
     {
-        return { TaskEnqueueResult::Status::REJECTED, { "Cannot disconnect while grabbing", Log::Level::LVL_ERROR } };
+        return { TaskEnqueueResult::Status::REJECTED, { "Cannot disconnect while grabbing", Log::Level::ERR } };
     }
 
     if (!isConnected())
     {
-        return { TaskEnqueueResult::Status::ALREADY_DONE, { "Camera is not connected", Log::Level::LVL_INFO } };
+        return { TaskEnqueueResult::Status::ALREADY_DONE, { "Camera is not connected", Log::Level::INFO } };
     }
 
-    if (isDisconnecting_.exchange(true))
+    std::optional<ActivityFlag::Scope> scope = disconnecting_.tryScope();
+    if (!scope)
     {
-        return { TaskEnqueueResult::Status::ALREADY_ACTIVE, { "Already trying to disconnect", Log::Level::LVL_INFO } };
+        return { TaskEnqueueResult::Status::ALREADY_ACTIVE, { "Already trying to disconnect", Log::Level::INFO } };
     }
 
     enqueueMessageTask(
         MSG_DISCONNECT_CAMERA,
-        SourceId::none(),
-        { { CAM_SERIAL, serialNumber() } },
+        { { CAM_SERIAL, serial() } },
         &ICamera::doDisconnect,
-        this
+        this,
+        std::move(scope)
     );
 
     return TaskEnqueueResult::Status::NO_ERRORS;
@@ -104,92 +249,138 @@ TaskEnqueueResult ICamera::disconnect()
 
 TaskEnqueueResult ICamera::startGrab(int timeout)
 {
+    if (shuttingDown_.active())
+    {
+        return { TaskEnqueueResult::Status::REJECTED, { "Camera is shutting down", Log::Level::ERR } };
+    }
+
     if (!isConnected())
     {
-        return { TaskEnqueueResult::Status::REJECTED, { "Camera is not connected", Log::Level::LVL_ERROR } };
+        return { TaskEnqueueResult::Status::REJECTED, { "Camera is not connected", Log::Level::ERR } };
+    }
+
+    if (disconnecting_.active())
+    {
+        return { TaskEnqueueResult::Status::REJECTED, { "Cannot start grab while disconnecting", Log::Level::ERR } };
     }
 
     if (isGrabbing())
     {
-        return { TaskEnqueueResult::Status::ALREADY_DONE, { "Already grabbing", Log::Level::LVL_INFO } };
+        return { TaskEnqueueResult::Status::ALREADY_DONE, { "Already grabbing", Log::Level::INFO } };
     }
 
-    if (isStartingGrab_.exchange(true))
+    std::optional<ActivityFlag::Scope> scope = startingGrab_.tryScope();
+    if (!scope)
     {
-        return { TaskEnqueueResult::Status::ALREADY_ACTIVE, { "Already trying to start grab", Log::Level::LVL_INFO } };
+        return { TaskEnqueueResult::Status::ALREADY_ACTIVE, { "Already trying to start grab", Log::Level::INFO } };
     }
 
-    MessageTaskScoped msg(MSG_START_GRABBING, msgDispatcher_, SourceId::none(), { { CAM_SERIAL, serialNumber() } });
+    // Defensive: a leftover stop request would kill the new loop immediately.
+    // (A stop requested from now on is kept: see stopGrab()).
+    requestStopGrabbing_.store(false);
 
-    worker_.enqueueTask([this, timeout, msg = std::move(msg)]() mutable {
+    MessageTaskScoped msg(MSG_START_GRABBING, msgDispatcher_, { { CAM_SERIAL, serial() } });
+
+    worker_.enqueueTask([this, timeout, msg = std::move(msg), scope = std::move(scope)]() mutable {
 
         msg.start();
 
-        TaskResult setAcqModeRes = setAcquisitionMode(AcquisitionMode::CONTINUOUS);
-        std::vector<Log> exitLogs = setAcqModeRes.takeLogs();
+        std::vector<Log> exitLogs;
+        bool captureStarted = false;
 
-        if (msg.abortIf(!setAcqModeRes.isSuccess(), std::move(exitLogs)))
-        {
-            isStartingGrab_.store(false);
-            return false;
-        }
+        // Every failure path ends here. The flags are released BEFORE listeners are notified.
+        auto abortStart = [&]() {
+            if (captureStarted)
+            {
+                try
+                {
+                    TaskResult stopRes = stopFrameCapture();
+                    UtilityFunctions::moveInto(stopRes.takeLogs(), exitLogs);
+                }
+                catch (...)
+                {
+                    exitLogs.push_back({ "Exception while stopping frame capture", Log::Level::ERR });
+                }
+            }
 
-
-        // Test if camera can grab images
-        size_t retry_count = 3;
-        TaskResultP<std::shared_ptr<const CvImage>> result;
-
-        TaskResult startRes = startFrameCapture();
-        UtilityFunctions::moveInto(startRes.takeLogs(), exitLogs);
-
-
-        if (msg.abortIf(!startRes.isSuccess(), std::move(exitLogs)))
-        {
-            isStartingGrab_.store(false);
-            return false;
-        }
-
-        do
-        {
-            result = acquireFrame(timeout);
-
-        } while (!result.isSuccess() && --retry_count > 0);
-
-        UtilityFunctions::moveInto(result.takeLogs(), exitLogs);
-
-        if (!result.isSuccess())
-        {
-            isStartingGrab_.store(false);
-
-            TaskResult stopResult = stopFrameCapture();
-            UtilityFunctions::moveInto(stopResult.takeLogs(), exitLogs);
+            requestStopGrabbing_.store(false);   // a stop requested during a failed start is moot
+            scope.reset();
 
             msg.abort(std::move(exitLogs));
-            return false;
-        }
+            };
 
-        // So the buffer can have at least one image ready
-        addImageToBuffer(result.getPayload());
+        auto runStart = [&]() -> bool {
 
+            TaskResult setAcqModeRes = setAcquisitionMode(AcquisitionMode::CONTINUOUS);
+            UtilityFunctions::moveInto(setAcqModeRes.takeLogs(), exitLogs);
+            if (!setAcqModeRes.isSuccess())
+            {
+                return false;
+            }
+
+            TaskResult startRes = startFrameCapture();
+            UtilityFunctions::moveInto(startRes.takeLogs(), exitLogs);
+            if (!startRes.isSuccess())
+            {
+                return false;
+            }
+            captureStarted = true;
+
+            // Test if camera can grab images
+            TaskResultP<std::shared_ptr<const CvImage>> result = acquireFrame(timeout);
+
+            UtilityFunctions::moveInto(result.takeLogs(), exitLogs);
+
+            if (!result.isSuccess())
+            {
+                return false;
+            }
+
+            // So the buffer can have at least one image ready
+            addImageToBuffer(result.getPayload());
+
+            try
+            {
+                grabState();
+            }
+            catch (const std::logic_error& ex)
+            {
+                // Hardware is acquiring but the state would say otherwise: undo instead of lying.
+                exitLogs.push_back(
+                    { std::string("State transition error: ") + ex.what(), Log::Level::ERR }
+                );
+                return false;
+            }
+
+            return true;
+            };
+
+        bool ok = false;
         try
         {
-            grabState();
+            ok = runStart();
         }
-        catch (const std::logic_error& ex)
+        catch (const std::exception& ex)
         {
-            exitLogs.push_back(
-                { std::string("State transition error: ") + ex.what(), Log::Level::LVL_ERROR }
-            );
+            exitLogs.push_back({ std::string("Exception while starting grab: ") + ex.what(), Log::Level::ERR });
         }
+        catch (...)
+        {
+            exitLogs.push_back({ "Unknown exception while starting grab", Log::Level::ERR });
+        }
+
+        if (!ok)
+        {
+            abortStart();
+            return;
+        }
+
+        scope.reset();   // flag -> false BEFORE the listener can be notified
 
         msg.complete(std::move(exitLogs));
 
-        isStartingGrab_.store(false);
-
+        // If a stop was requested while starting, this goes straight to finalizeGrabLoop().
         scheduleNextGrab(timeout);
-
-        return true;
-
         });
 
     return TaskEnqueueResult::Status::NO_ERRORS;
@@ -197,22 +388,26 @@ TaskEnqueueResult ICamera::startGrab(int timeout)
 
 TaskEnqueueResult ICamera::stopGrab()
 {
-    if (!isConnected())
+    // Read BEFORE isGrabbing(): grabState() always happens before the start flag is released,
+    // so "not starting && not grabbing" really means there is nothing to stop.
+    const bool starting = startingGrab_.active();
+
+    if (!starting && !isGrabbing())
     {
-        return { TaskEnqueueResult::Status::REJECTED, { "Camera is not connected", Log::Level::LVL_ERROR } };
+        if (!isConnected())
+        {
+            return { TaskEnqueueResult::Status::REJECTED, { "Camera is not connected", Log::Level::ERR } };
+        }
+
+        return { TaskEnqueueResult::Status::ALREADY_DONE, { "Camera is not grabbing", Log::Level::INFO } };
     }
 
-    if (!isGrabbing())
+    // If a start is still in flight this is a "pending stop": the loop will finalize
+    // as soon as it has started, instead of the request being lost.
+    if (requestStopGrabbing_.exchange(true))
     {
-        return { TaskEnqueueResult::Status::ALREADY_DONE, { "Camera is not grabbing", Log::Level::LVL_INFO } };
+        return { TaskEnqueueResult::Status::ALREADY_ACTIVE, { "Already trying to stop grab", Log::Level::INFO } };
     }
-
-    if (isStoppingGrab_.exchange(true))
-    {
-        return { TaskEnqueueResult::Status::ALREADY_ACTIVE, { "Already trying to stop grab", Log::Level::LVL_INFO } };
-    }
-
-    requestStopGrabbing_.store(true);
 
     return TaskEnqueueResult::Status::NO_ERRORS;
 }
@@ -223,44 +418,44 @@ TaskEnqueueResult ICamera::takeSnapshot(
 {
     if (!isConnected())
     {
-        return { TaskEnqueueResult::Status::REJECTED, { "Camera is not connected", Log::Level::LVL_ERROR } };
+        return { TaskEnqueueResult::Status::REJECTED, { "Camera is not connected", Log::Level::ERR } };
     }
 
-    if (isGrabbing())
-    {
-        std::lock_guard lock(snapshotRequestsMutex_);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout);
 
-        snapshotRequests_.push_back({
-            std::move(func),
-            std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout)
-            });
-
-        return TaskEnqueueResult::Status::NO_ERRORS;
-    }
-
-    //worker_.enqueueTask(
-    //    &ICamera::doTakeSnapshot,
-    //    this,
-    //    std::move(func),
-    //    timeout
-    //);
-
+    // Always decided ON the worker thread. The grab loop, finalizeGrabLoop() and this task are
+    // serialized there, so a request can never be queued for a loop that is already gone,
+    // and a single-frame snapshot can never interleave with a running continuous grab.
     worker_.enqueueTask(
-        [this,
-        func = std::move(func),
-        timeout]() mutable
+        [this, func = std::move(func), timeout, deadline]() mutable
         {
+            if (isGrabbing())
+            {
+                std::lock_guard lock(snapshotRequestsMutex_);
+
+                snapshotRequests_.push_back({ std::move(func), deadline });
+
+                return;
+            }
+
             doTakeSnapshot(std::move(func), timeout);
         });
 
     return TaskEnqueueResult::Status::NO_ERRORS;
 }
 
-std::shared_ptr<const CvImage> ICamera::getLatestFrame()
+std::shared_ptr<const CvImage> ICamera::getLatestFrame() const
 {
     std::unique_lock<std::shared_mutex> lock(bufferMutex_); // Acquire exclusive (write) lock
 
-    return imageBuffer_.empty() ? nullptr : imageBuffer_.back();
+    return imageBuffer_->back().value_or(nullptr);
+}
+
+std::vector<std::shared_ptr<const CvImage>> ICamera::getFramesBuffer() const
+{
+    std::unique_lock<std::shared_mutex> lock(bufferMutex_); // Acquire exclusive (write) lock
+
+    return imageBuffer_->items();
 }
 
 TaskResult ICamera::setParameter(
@@ -268,17 +463,25 @@ TaskResult ICamera::setParameter(
     const std::string& categoryId,
     const std::string& value)
 {
-    if (!isConnected())
+    bool success = false;
+    std::vector<Log> exitLogs;
+
+    if (softwareParameters_->getParameter(paramId, categoryId))
     {
-        return { false, { "Camera is not connected", Log::Level::LVL_ERROR } };
+        TaskResult res = softwareParameters_->setParameter(paramId, categoryId, value);
+
+        exitLogs = res.takeLogs();
+        success = res.isSuccess();
+    }
+    else
+    {
+        TaskResult sdkRes = setStringParameter(paramId, categoryId, value);
+
+        exitLogs = sdkRes.takeLogs();
+        success = sdkRes.isSuccess();
     }
 
-
-    TaskResult sdkRes = setStringParameter(paramId, value);
-    std::vector<Log> exitLogs = sdkRes.takeLogs();
-	bool success = sdkRes.isSuccess();
-    
-	if (success)
+    if (success)
     {
         TaskResult result = ParameterOwner::setParameter(paramId, categoryId, value);
         UtilityFunctions::moveInto(result.takeLogs(), exitLogs);
@@ -292,17 +495,25 @@ TaskResult ICamera::setParameter(
     const std::string& categoryId,
     int value)
 {
-    if (!isConnected())
+    bool success = false;
+    std::vector<Log> exitLogs;
+
+    if (softwareParameters_->getParameter(paramId, categoryId))
     {
-        return { false, { "Camera is not connected", Log::Level::LVL_ERROR } };
+        TaskResult res = softwareParameters_->setParameter(paramId, categoryId, value);
+
+        exitLogs = res.takeLogs();
+        success = res.isSuccess();
+    }
+    else
+    {
+        TaskResult sdkRes = setIntParameter(paramId, categoryId, value);
+
+        exitLogs = sdkRes.takeLogs();
+        success = sdkRes.isSuccess();
     }
 
-
-    TaskResult sdkRes = setIntParameter(paramId, value);
-    std::vector<Log> exitLogs = sdkRes.takeLogs();
-	bool success = sdkRes.isSuccess();
-    
-	if (success)
+    if (success)
     {
         TaskResult result = ParameterOwner::setParameter(paramId, categoryId, value);
         UtilityFunctions::moveInto(result.takeLogs(), exitLogs);
@@ -316,17 +527,25 @@ TaskResult ICamera::setParameter(
     const std::string& categoryId,
     double value)
 {
-    if (!isConnected())
+    bool success = false;
+    std::vector<Log> exitLogs;
+
+    if (softwareParameters_->getParameter(paramId, categoryId))
     {
-        return { false, { "Camera is not connected", Log::Level::LVL_ERROR } };
+        TaskResult res = softwareParameters_->setParameter(paramId, categoryId, value);
+
+        exitLogs = res.takeLogs();
+        success = res.isSuccess();
+    }
+    else
+    {
+        TaskResult sdkRes = setDoubleParameter(paramId, categoryId, value);
+
+        exitLogs = sdkRes.takeLogs();
+        success = sdkRes.isSuccess();
     }
 
-
-    TaskResult sdkRes = setDoubleParameter(paramId, value);
-    std::vector<Log> exitLogs = sdkRes.takeLogs();
-	bool success = sdkRes.isSuccess();
-    
-	if (success)
+    if (success)
     {
         TaskResult result = ParameterOwner::setParameter(paramId, categoryId, value);
         UtilityFunctions::moveInto(result.takeLogs(), exitLogs);
@@ -340,17 +559,25 @@ TaskResult ICamera::setParameter(
     const std::string& categoryId,
     bool value)
 {
-    if (!isConnected())
+    bool success = false;
+    std::vector<Log> exitLogs;
+
+    if (softwareParameters_->getParameter(paramId, categoryId))
     {
-        return { false, { "Camera is not connected", Log::Level::LVL_ERROR } };
+        TaskResult res = softwareParameters_->setParameter(paramId, categoryId, value);
+
+        exitLogs = res.takeLogs();
+        success = res.isSuccess();
+    }
+    else
+    {
+        TaskResult sdkRes = setBoolParameter(paramId, categoryId, value);
+
+        exitLogs = sdkRes.takeLogs();
+        success = sdkRes.isSuccess();
     }
 
-
-    TaskResult sdkRes = setBoolParameter(paramId, value);
-    std::vector<Log> exitLogs = sdkRes.takeLogs();
-	bool success = sdkRes.isSuccess();
-    
-	if (success)
+    if (success)
     {
         TaskResult result = ParameterOwner::setParameter(paramId, categoryId, value);
         UtilityFunctions::moveInto(result.takeLogs(), exitLogs);
@@ -363,52 +590,66 @@ TaskResult ICamera::executeCommand(
     const std::string& paramId,
     const std::string& categoryId)
 {
-    if (!isConnected())
+    bool success = false;
+    std::vector<Log> exitLogs;
+
+    if (softwareParameters_->getParameter(paramId, categoryId))
     {
-        return { false, { "Camera is not connected", Log::Level::LVL_ERROR } };
+        TaskResult res = softwareParameters_->executeCommand(paramId, categoryId);
+
+        exitLogs = res.takeLogs();
+        success = res.isSuccess();
+    }
+    else
+    {
+        TaskResult sdkRes = executeCommandSDK(paramId, categoryId);
+
+        exitLogs = sdkRes.takeLogs();
+        success = sdkRes.isSuccess();
     }
 
-    return executeCommand(paramId);
+    if (success)
+    {
+        TaskResult result = ParameterOwner::executeCommand(paramId, categoryId);
+        UtilityFunctions::moveInto(result.takeLogs(), exitLogs);
+    }
+
+    return { success, std::move(exitLogs) };
 }
 
 TaskResult ICamera::resetParameter(
     const std::string& paramId,
     const std::string& categoryId)
 {
-    if (!isConnected())
-    {
-        return { false, { "Camera is not connected", Log::Level::LVL_ERROR } };
-    }
-
-	std::shared_ptr<ParameterInfo> defaultParam = getDefaultParameter(paramId, categoryId);
+    std::shared_ptr<ParameterInfo> defaultParam = getDefaultParameter(paramId, categoryId);
     if (!defaultParam)
     {
-        return { false, { "Parameter " + paramId + " in category " + categoryId + " does not exists in cache", Log::Level::LVL_ERROR } };
+        return { false, { "Parameter " + paramId + " in category " + categoryId + " does not exists in cache", Log::Level::ERR } };
     }
 
     TaskResult sdkRes;
     switch (defaultParam->dataType())
     {
-        case DataType::INTEGER:
-			return setParameter(paramId, categoryId, defaultParam->getValue<int>());
+    case DataType::INTEGER:
+        return setParameter(paramId, categoryId, defaultParam->getValue<int>());
 
-		case DataType::DOUBLE:
-			return setParameter(paramId, categoryId, defaultParam->getValue<double>());
+    case DataType::DOUBLE:
+        return setParameter(paramId, categoryId, defaultParam->getValue<double>());
 
-		case DataType::ENUMERATION:
-			return setParameter(paramId, categoryId, defaultParam->getValue<int>());
+    case DataType::ENUMERATION:
+        return setParameter(paramId, categoryId, defaultParam->getValue<int>());
 
-		case DataType::BOOLEAN:
-			return setParameter(paramId, categoryId, defaultParam->getValue<bool>());
+    case DataType::BOOLEAN:
+        return setParameter(paramId, categoryId, defaultParam->getValue<bool>());
 
-		case DataType::STRING:
-			return setParameter(paramId, categoryId, defaultParam->getValue<std::string>());
+    case DataType::STRING:
+        return setParameter(paramId, categoryId, defaultParam->getValue<std::string>());
 
-        default:
-            break;
+    default:
+        break;
     }
 
-    return { false, { "Parameter " + paramId + " in category " + categoryId + " has not resetable type", Log::Level::LVL_ERROR } };
+    return { false, { "Parameter " + paramId + " in category " + categoryId + " has not resetable type", Log::Level::ERR } };
 }
 
 TaskResult ICamera::resetDirtyParameters()
@@ -441,7 +682,7 @@ bool ICamera::isGrabbing() const
 
 bool ICamera::disconnectionRequested() const
 {
-    return isDisconnecting_.load();
+    return disconnecting_.active();
 }
 
 void ICamera::setParametersPersistence(bool arePersistent)
@@ -465,7 +706,7 @@ const std::string& ICamera::interfaceId() const
     return interfaceId_;
 };
 
-const std::string& ICamera::serialNumber() const
+const std::string& ICamera::serial() const
 {
     return serialNumber_;
 };
@@ -477,52 +718,14 @@ CameraInterface ICamera::interfaceType() const
 
 ///////////////////////////////////////////////////////////////////////////////////////
 
-TaskResult ICamera::doShutdown()
+void ICamera::loadSoftwareParameters(const std::vector<std::shared_ptr<ParameterInfo>>& params)
 {
-    MessageTaskScoped msg(MSG_SHUTDOWN_CAMERA, msgDispatcher_, SourceId::none(), { { CAM_SERIAL, serialNumber() } });
+    softwareParameters_ = std::make_unique<SoftwareParameters>(params);
 
-    msg.start();
-
-    std::vector<Log> exitLogs;
-
-    if (isGrabbing())
-    {
-        TaskResult res = stopGrabSync();
-        exitLogs = res.takeLogs();
-
-        try
-        {
-            idleState();
-        }
-        catch (const std::logic_error& ex)
-        {
-            std::string err = ex.what();
-            exitLogs.push_back(err);
-        }
-    }
-
-    if (isConnected())
-    {
-        TaskResult res = disconnectSync();
-        UtilityFunctions::moveInto(res.takeLogs(), exitLogs);
-
-        try
-        {
-            disconnectedState();
-        }
-        catch (const std::logic_error& ex)
-        {
-            std::string err = ex.what();
-            exitLogs.push_back(err);
-        }
-    }
-
-    AsyncWorker::shutdown();
-
-    msg.complete(exitLogs);
-
-    return { true, std::move(exitLogs) };
+    addParameters(softwareParameters_->getFilteredParams());
 }
+
+///////////////////////////////////////////////////////////////////////////////////////
 
 TaskResultP<CameraState> ICamera::doCheck()
 {
@@ -558,66 +761,36 @@ TaskResultP<CameraState> ICamera::doCheck()
         catch (const std::logic_error& ex)
         {
             exitLogs.push_back(
-                { std::string("State transition error: ") + ex.what(), Log::Level::LVL_ERROR }
+                { std::string("State transition error: ") + ex.what(), Log::Level::ERR }
             );
-        }   
+        }
     }
     else  // "Ci ho provato, ma non riesco a trovarla. Ferma tutto e diciamo che la camera non si trova più"
     {
+        // We are ON the worker thread, which is also the thread running the grab loop:
+        // the loop cannot make progress while we are here, so waiting for it would never end.
+        // Finalize inline instead, while the camera is still CONNECTED
+        // (CameraStateMachine::idle() throws otherwise). The doNextGrab task that may still
+        // be queued sees !isGrabbing() and does nothing.
         if (isGrabbing())
         {
-            if (isStoppingGrab_.load())
-            {
-                static constexpr auto RETRY_DELAY = std::chrono::milliseconds(500);
-                while (isGrabbing())
-                {
-                    if (!isStoppingGrab_.load())
-                    {
-                        if (isGrabbing())
-                        {
-                            exitLogs.push_back(
-                                { "Stopping grab failed by another thread!", Log::Level::LVL_WARNING }
-                            );
-                        }
-                        break;
-                    }
-                    std::this_thread::sleep_for(RETRY_DELAY);
-                }
-            }
-            else
-            {
-                TaskResult stopGrabRes = stopGrabSync();
+            requestStopGrabbing_.store(true);
 
-                UtilityFunctions::moveInto(stopGrabRes.takeLogs(), exitLogs);
+            finalizeGrabLoop();
+
+            if (isGrabbing())
+            {
+                exitLogs.push_back({ "Camera still marked as grabbing after finalization", Log::Level::ERR });
             }
         }
 
         if (isConnected())
         {
-            if (isDisconnecting_.load())
-            {
-                static constexpr auto RETRY_DELAY = std::chrono::milliseconds(500);
-                while (isConnected())
-                {
-                    if (!isDisconnecting_.load())
-                    {
-                        if (isConnected())
-                        {
-                            exitLogs.push_back(
-                                { "Disconnecting failed by another thread!", Log::Level::LVL_WARNING }
-                            );
-                        }
-                        break;
-                    }
-                    std::this_thread::sleep_for(RETRY_DELAY);
-                }
-            }
-            else
-            {
-                TaskResult disconnectRes = disconnectSync();
+            // Never wait for a concurrent disconnect: if it is a queued task it runs after us
+            // (doDisconnect is idempotent), if it is another thread it owns the flag.
+            TaskResult disconnectRes = disconnectSync();
 
-                UtilityFunctions::moveInto(disconnectRes.takeLogs(), exitLogs);
-            }
+            UtilityFunctions::moveInto(disconnectRes.takeLogs(), exitLogs);
         }
 
         try
@@ -627,7 +800,7 @@ TaskResultP<CameraState> ICamera::doCheck()
         catch (const std::logic_error& ex)
         {
             exitLogs.push_back(
-                { std::string("State transition error: ") + ex.what(), Log::Level::LVL_ERROR }
+                { std::string("State transition error: ") + ex.what(), Log::Level::ERR }
             );
         }
     }
@@ -636,7 +809,7 @@ TaskResultP<CameraState> ICamera::doCheck()
     return { state(), std::move(exitLogs) };
 }
 
-TaskResult ICamera::doConnect()
+TaskResult ICamera::doConnect(std::optional<ActivityFlag::Scope> scope)
 {
     // --- Step 1: Connecting ---
     TaskResult connectionResult = connectCamera();
@@ -651,37 +824,45 @@ TaskResult ICamera::doConnect()
         catch (const std::logic_error& ex)
         {
             exitLogs.push_back(
-                { std::string("State transition error: ") + ex.what(), Log::Level::LVL_ERROR }
+                { std::string("State transition error: ") + ex.what(), Log::Level::ERR }
             );
         }
 
         // --- Step 2: Loading Params (only if connected successfully) ---
         clearAllParameters();
 
-        std::vector<std::shared_ptr<Parameter>> features;
-        TaskResult loadingParamsResult = loadCameraParams(features);
+        TaskResultP<std::vector<std::shared_ptr<ParameterInfo>>> loadingParamsResult = loadCameraParams();
         UtilityFunctions::moveInto(loadingParamsResult.takeLogs(), exitLogs);
 
-        if (loadingParamsResult.isSuccess())
-        {
-            initParameters(features);
-        }
+        std::vector<std::shared_ptr<ParameterInfo>> params = softwareParameters_->getFilteredParams();
+        UtilityFunctions::moveInto(loadingParamsResult.takePayload(), params);
+
+        initParameters(params);
     }
     else
     {
         // Connection failed, skip param loading
         exitLogs.push_back(
-            { "Failed to connect to device", Log::Level::LVL_WARNING }
+            { "Failed to connect to device", Log::Level::WARNING }
         );
     }
-
-    isConnecting_.store(false);
 
     return { connectionResult.isSuccess(), std::move(exitLogs) };
 }
 
-TaskResult ICamera::doDisconnect()
+TaskResult ICamera::doDisconnect(std::optional<ActivityFlag::Scope> scope)
 {
+    // Task may have been queued before a grab started, or after someone else already disconnected.
+    if (isGrabbing())
+    {
+        return { false, { "Cannot disconnect while grabbing", Log::Level::ERR } };
+    }
+
+    if (!isConnected())
+    {
+        return { true, { "Camera is not connected", Log::Level::INFO } };
+    }
+
     std::vector<Log> exitLogs;
 
     if (!areParametersPersistent())
@@ -708,90 +889,89 @@ TaskResult ICamera::doDisconnect()
         catch (const std::logic_error& ex)
         {
             exitLogs.push_back(
-                { std::string("State transition error: ") + ex.what(), Log::Level::LVL_ERROR }
+                { std::string("State transition error: ") + ex.what(), Log::Level::ERR }
             );
         }
     }
 
-    isDisconnecting_.store(false);
-
     return { result.isSuccess(), exitLogs };
-}
-
-TaskResult ICamera::doRequestStopGrabLoop()
-{
-    constexpr int maxWaitTimeMs = 20000; // 20 seconds timeout
-    constexpr int checkIntervalMs = 100; // Check every 100ms
-    int elapsedTimeMs = 0;
-
-    requestStopGrabbing_.store(true);
-
-    while (isGrabbing() && elapsedTimeMs < maxWaitTimeMs)
-    {
-        std::this_thread::sleep_for(std::chrono::milliseconds(checkIntervalMs));
-        elapsedTimeMs += checkIntervalMs;
-    }
-
-    requestStopGrabbing_.store(false);
-    isStoppingGrab_.store(false);
-
-    if (!isGrabbing())
-    {
-        // Successfully stopped
-        return true;
-    }
-    else
-    {
-        // Process didn't stop within the timeout period
-        return { false, { "Failed to stop Image grabbing process (timeout " + std::to_string(maxWaitTimeMs / 1000) + "s).", Log::Level::LVL_ERROR } };
-    }
 }
 
 void ICamera::doTakeSnapshot(
     std::move_only_function<void(const TaskResultP<std::shared_ptr<const CvImage>>&)> func,
     int timeout)
 {
-    //
-    TaskResult setAcqModeRes = setAcquisitionMode(AcquisitionMode::SINGLE_FRAME);
-    auto exitLogs = setAcqModeRes.takeLogs();
+    std::vector<Log> exitLogs;
+    std::shared_ptr<const CvImage> snap;
+    bool captureStarted = false;
+    bool success = false;
 
-    if (!setAcqModeRes.isSuccess())
+    try
     {
-        func({ std::nullopt, std::move(exitLogs) });
+        TaskResult setAcqModeRes = setAcquisitionMode(AcquisitionMode::SINGLE_FRAME);
+        UtilityFunctions::moveInto(setAcqModeRes.takeLogs(), exitLogs);
 
-        return;
+        if (setAcqModeRes.isSuccess())
+        {
+            TaskResult startAcqRes = startFrameCapture();
+            UtilityFunctions::moveInto(startAcqRes.takeLogs(), exitLogs);
+
+            if (startAcqRes.isSuccess())
+            {
+                captureStarted = true;
+
+                TaskResultP<std::shared_ptr<const CvImage>> acqResult = acquireFrame(timeout);
+                UtilityFunctions::moveInto(acqResult.takeLogs(), exitLogs);
+
+                if (acqResult.isSuccess())
+                {
+                    snap = acqResult.getPayload();
+                    success = true;
+                }
+            }
+        }
+    }
+    catch (const std::exception& ex)
+    {
+        exitLogs.push_back({ std::string("Exception while taking snapshot: ") + ex.what(), Log::Level::ERR });
+    }
+    catch (...)
+    {
+        exitLogs.push_back({ "Unknown exception while taking snapshot", Log::Level::ERR });
     }
 
-    //
-    TaskResult startAcqRes = startFrameCapture();
-    UtilityFunctions::moveInto(startAcqRes.takeLogs(), exitLogs);
-
-    if (!startAcqRes.isSuccess())
+    if (captureStarted)
     {
-        func({ std::nullopt, std::move(exitLogs) });
-
-        return;
+        try
+        {
+            TaskResult stopAcqRes = stopFrameCapture();
+            UtilityFunctions::moveInto(stopAcqRes.takeLogs(), exitLogs);
+        }
+        catch (...)
+        {
+            exitLogs.push_back({ "Exception while stopping frame capture", Log::Level::ERR });
+        }
     }
 
-    //
-    TaskResultP<std::shared_ptr<const CvImage>> acqResult = acquireFrame(timeout);
-    UtilityFunctions::moveInto(acqResult.takeLogs(), exitLogs);
+    // The caller is ALWAYS notified.
+    try
+    {
+        if (success)
+        {
+            func({ snap, std::move(exitLogs) });
+        }
+        else
+        {
+            func({ std::nullopt, std::move(exitLogs) });
+        }
+    }
+    catch (...)
+    {
+    }
 
-    //
-    TaskResult stopAcqRes = stopFrameCapture();
-    UtilityFunctions::moveInto(stopAcqRes.takeLogs(), exitLogs);
-
-    //
-	const bool success = acqResult.isSuccess();
     if (success)
     {
-        const std::shared_ptr<const CvImage>& snap = acqResult.getPayload();
-
-        func({ snap, std::move(exitLogs) });
-
         addImageToBuffer(snap);
-
-        return;
     }
 }
 
@@ -813,60 +993,99 @@ void ICamera::doNextGrab(
     int timeout,
     int consecutiveGrabFails)
 {
-    TaskResultP<std::shared_ptr<const CvImage>> acqResult = acquireFrame(timeout);
-
-
-    // Live frames
-
-    if (!acqResult.isSuccess())
+    // The loop may already have been finalized from somewhere else (e.g. doCheck()).
+    // Do NOT reschedule: this ends the chain.
+    if (!isGrabbing())
     {
-        ++consecutiveGrabFails;
+        return;
+    }
 
-        // TODO: 
-        if (consecutiveGrabFails >= 3)
+    // Stop requested while this task was waiting in the queue: don't wait for one more frame.
+    if (requestStopGrabbing_.load())
+    {
+        finalizeGrabLoop();
+        return;
+    }
+
+    TaskResultP<std::shared_ptr<const CvImage>> acqResult;
+    try
+    {
+        acqResult = acquireFrame(timeout);
+    }
+    catch (const std::exception& ex)
+    {
+        acqResult = TaskResultP<std::shared_ptr<const CvImage>>(std::nullopt, std::vector<Log>{ Log(ex.what(), Log::Level::ERR) });
+    }
+    catch (...)
+    {
+        acqResult = TaskResultP<std::shared_ptr<const CvImage>>(std::nullopt, std::vector<Log>{ Log("Unknown exception occurred", Log::Level::ERR) });
+    }
+
+    // Failure accounting is done first, so it cannot be skipped by an exception below
+    const bool acquired = acqResult.isSuccess();
+    bool giveUp = false;
+
+    if (acquired)
+    {
+        consecutiveGrabFails = 0;
+    }
+    else if (++consecutiveGrabFails >= MAX_CONSECUTIVE_GRAB_FAILS)
+    {
+        giveUp = true;
+        consecutiveGrabFails = 0;
+
+        // Set the flag directly: stopGrab() can refuse (e.g. camera not connected anymore)
+        // and its result was ignored, leaving the loop running forever.
+        requestStopGrabbing_.store(true);
+    }
+
+    try
+    {
+        if (acquired)
         {
-            consecutiveGrabFails = 0;
+            addImageToBuffer(acqResult.getPayload());
 
-            std::vector<Log> exitLogs = acqResult.takeLogs();
-
-            exitLogs.push_back({ "Stopping camera grabbing because 3 consecutive fails", Log::Level::LVL_ERROR });
-
-            publish(Message(
-                MSG_ACQUIRED_FRAME_FAIL,
-                SourceId::none(),
-                { {CAM_SERIAL, serialNumber()} },
-                std::move(exitLogs)
+            publish(MessageBody(
+                MSG_ACQUIRED_FRAME,
+                { { CAM_SERIAL, serial() } },
+                acqResult.getLogs()
             ));
-
-            stopGrab();
         }
         else
         {
-            // Publish failed acquisition
-            publish(Message(
+            std::vector<Log> failLogs = acqResult.getLogs();
+
+            if (giveUp)
+            {
+                failLogs.push_back({ "Stopping camera grabbing because 3 consecutive fails", Log::Level::ERR });
+            }
+
+            publish(MessageBody(
                 MSG_ACQUIRED_FRAME_FAIL,
-                SourceId::none(),
-                { { CAM_SERIAL, serialNumber() } },
-                acqResult.takeLogs()
+                { { CAM_SERIAL, serial() } },
+                std::move(failLogs)
             ));
         }
     }
-    else
+    catch (const std::exception& ex)
     {
-        addImageToBuffer(acqResult.getPayload());
-        consecutiveGrabFails = 0;
-
-        // Publish successful acquisition
-        publish(Message(
-            MSG_ACQUIRED_FRAME,
-            SourceId::none(),
-            { { CAM_SERIAL, serialNumber() } },
-            acqResult.takeLogs()
+        publish(MessageBody(
+            MSG_ACQUIRED_FRAME_FAIL,
+            { { CAM_SERIAL, serial() } },
+            std::vector<Log>{ Log(ex.what(), Log::Level::ERR) }
+        ));
+    }
+    catch (...)
+    {
+        publish(MessageBody(
+            MSG_ACQUIRED_FRAME_FAIL,
+            { { CAM_SERIAL, serial() } },
+            std::vector<Log>{ Log("Unknown exception occurred", Log::Level::ERR) }
         ));
     }
 
 
-    // Snapshots
+    // Snapshots (each callback isolated: one throwing must not drop the others)
 
     std::deque<SnapshotRequest> pending;
 
@@ -875,131 +1094,198 @@ void ICamera::doNextGrab(
         pending.swap(snapshotRequests_);
     }
 
-    auto now = std::chrono::steady_clock::now();
+    const auto now = std::chrono::steady_clock::now();
 
     for (auto& req : pending)
     {
-        if (req.deadline < now)
+        try
         {
-            std::vector<Log> exitLogs = acqResult.takeLogs();
+            if (req.deadline < now)
+            {
+                std::vector<Log> exitLogs = acqResult.getLogs();
 
-            exitLogs.push_back({ "Snapshot request timeout", Log::Level::LVL_ERROR });
+                exitLogs.push_back({ "Snapshot request timeout", Log::Level::ERR });
 
-            req.func( { std::nullopt, std::move(exitLogs) });
+                req.func({ std::nullopt, std::move(exitLogs) });
+            }
+            else
+            {
+                req.func(acqResult);
+            }
         }
-        else
+        catch (...)
         {
-            req.func(acqResult);
         }
     }
 
+    // Reschedules, or finalizes if a stop was requested in the meantime.
     scheduleNextGrab(timeout, consecutiveGrabFails);
 }
 
 void ICamera::finalizeGrabLoop()
 {
-    // TODO: now is always success. Should be? I think at least it cannot be a total fail, as if we are here, ICamera grab loop is actually killed,
-    // but if 'stopFrameCapture' return false, camera hardware can still be in a physical acquiring state.
+    // Always runs on the worker thread (or, from shutdown(), after the worker is dead),
+    // so it is serialized with the grab loop and with every other task.
+    // Postcondition: the loop is dead, the stop flag is cleared and the state is IDLE
+    // as long as the state machine allows it (idle() needs a CONNECTED camera).
 
-    MessageTaskScoped msg(MSG_STOP_GRABBING, msgDispatcher_, SourceId::none(), { { CAM_SERIAL, serialNumber() } });
+    if (!isGrabbing())
+    {
+        requestStopGrabbing_.store(false);
+        return;
+    }
+
+    MessageTaskScoped msg(MSG_STOP_GRABBING, msgDispatcher_, { { CAM_SERIAL, serial() } });
     msg.start();
 
-    TaskResult stopGrabResult = stopFrameCapture();
+    std::vector<Log> exitLogs;
+    bool stopOk = true;
 
-    if (isStoppingGrab_.load())
-        isStoppingGrab_.store(false);
+    try
+    {
+        TaskResult stopGrabResult = stopFrameCapture();
 
-    if (requestStopGrabbing_.load())
-        requestStopGrabbing_.store(false);
-
-    std::vector<Log> exitLogs = stopGrabResult.takeLogs();
+        stopOk = stopGrabResult.isSuccess();
+        exitLogs = stopGrabResult.takeLogs();
+    }
+    catch (const std::exception& ex)
+    {
+        stopOk = false;
+        exitLogs.push_back({ std::string("Exception while stopping frame capture: ") + ex.what(), Log::Level::ERR });
+    }
+    catch (...)
+    {
+        stopOk = false;
+        exitLogs.push_back({ "Unknown exception while stopping frame capture", Log::Level::ERR });
+    }
 
     try
     {
         idleState();
     }
-    catch (const std::logic_error& ex)
+    catch (const std::exception& ex)
     {
         exitLogs.push_back(
-            { std::string("State transition error : ") + ex.what(), Log::Level::LVL_ERROR }
+            { std::string("State transition error : ") + ex.what(), Log::Level::ERR }
         );
     }
 
-    if (!stopGrabResult.isSuccess())
+    // Cleared AFTER the state change: nobody can observe "flag cleared but still GRABBING".
+    requestStopGrabbing_.store(false);
+
+    // Nobody will ever serve these any more.
+    std::deque<SnapshotRequest> pending;
+    {
+        std::lock_guard lock(snapshotRequestsMutex_);
+        pending.swap(snapshotRequests_);
+    }
+    for (auto& req : pending)
+    {
+        try
+        {
+            req.func({ std::nullopt, std::vector<Log>{ Log("Grabbing stopped before the snapshot could be served", Log::Level::ERR) } });
+        }
+        catch (...)
+        {
+        }
+    }
+
+    if (!stopOk)
     {
         exitLogs.push_back(
-            { "Error while stopping underlying camera acquisition", Log::Level::LVL_WARNING }
+            { "Error while stopping underlying camera acquisition", Log::Level::WARNING }
         );
-
-        UtilityFunctions::moveInto(stopGrabResult.takeLogs(), exitLogs);
     }
 
     msg.complete(std::move(exitLogs));
 }
 
-TaskResult ICamera::stopGrabSync()
+TaskResult ICamera::waitStopGrab() const
 {
-    if (!isConnected())
+    constexpr int maxWaitTimeMs = 20000; // 20 seconds timeout
+    constexpr int checkIntervalMs = 100; // Check every 100ms
+    int elapsedTimeMs = 0;
+
+    while (isGrabbing() && elapsedTimeMs < maxWaitTimeMs)
     {
-        return { false, { "Camera is not connected", Log::Level::LVL_ERROR } };
+        std::this_thread::sleep_for(std::chrono::milliseconds(checkIntervalMs));
+        elapsedTimeMs += checkIntervalMs;
     }
 
     if (!isGrabbing())
     {
-        return { true, { "Camera is not grabbing", Log::Level::LVL_INFO } };
-    }
-
-    if (isStoppingGrab_.exchange(true))
-    {
-        // TODO: returning true is misleading
-
-        return { true, { "Already trying to stop grab", Log::Level::LVL_INFO } };
-    }
-
-
-    MessageTaskScoped msg(MSG_STOP_GRABBING, msgDispatcher_, SourceId::none(), { {CAM_SERIAL, serialNumber()} });
-
-    msg.start();
-
-    TaskResult res = doRequestStopGrabLoop();
-
-    if (res.isSuccess())
-    {
-        msg.complete(res.takeLogs());
+        // Successfully stopped
+        return true;
     }
     else
     {
-        msg.abort(res.takeLogs());
+        // Process didn't stop within the timeout period
+        return { false, { "Failed to stop Image grabbing process (timeout " + std::to_string(maxWaitTimeMs / 1000) + "s).", Log::Level::ERR } };
+    }
+}
+
+TaskResult ICamera::stopGrabSync()
+{
+    // BLOCKS until the grab loop (which lives on the worker) has finalized:
+    // it must NEVER be called from the worker thread, or it can only time out.
+    // (doCheck() calls finalizeGrabLoop() directly for that reason.)
+
+    // A start may still be in flight: let it settle, otherwise the stop request is lost
+    // (isGrabbing() is still false at that point).
+    {
+        const auto settleDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        while (startingGrab_.active() && std::chrono::steady_clock::now() < settleDeadline)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
     }
 
-    return res;
+    if (!isGrabbing())
+    {
+        if (!isConnected())
+        {
+            return { false, { "Camera is not connected", Log::Level::ERR } };
+        }
+
+        return { true, { "Camera is not grabbing", Log::Level::INFO } };
+    }
+
+    // Idempotent: if another caller already asked, we simply wait for the same event
+    requestStopGrabbing_.store(true);
+
+    // The flag is NOT reset here, not even on timeout: only finalizeGrabLoop() clears it.
+    // Clearing it on timeout would silently cancel a stop that was still pending.
+    return waitStopGrab();
 }
 
 TaskResult ICamera::disconnectSync()
 {
     if (isGrabbing())
     {
-        return { false, { "Cannot disconnect while grabbing", Log::Level::LVL_ERROR } };
+        return { false, { "Cannot disconnect while grabbing", Log::Level::ERR } };
     }
 
     if (!isConnected())
     {
-        return { true, { "Camera is not connected", Log::Level::LVL_INFO } };
+        return { true, { "Camera is not connected", Log::Level::INFO } };
     }
 
-    if (isDisconnecting_.exchange(true))
+    std::optional<ActivityFlag::Scope> scope = disconnecting_.tryScope();
+    if (!scope)
     {
         // TODO: returning true is misleading
 
-        return { true, { "Already trying to disconnect", Log::Level::LVL_INFO } };
+        return { true, { "Already trying to disconnect", Log::Level::INFO } };
     }
 
 
-    MessageTaskScoped msg(MSG_DISCONNECT_CAMERA, msgDispatcher_, SourceId::none(), { { CAM_SERIAL, serialNumber() } });
+    MessageTaskScoped msg(MSG_DISCONNECT_CAMERA, msgDispatcher_, { { CAM_SERIAL, serial() } });
 
     msg.start();
 
     TaskResult res = doDisconnect();
+
+    scope.reset();
 
     if (res.isSuccess())
     {
@@ -1017,12 +1303,7 @@ void ICamera::addImageToBuffer(const std::shared_ptr<const CvImage>& newImage)
 {
     std::unique_lock<std::shared_mutex> lock(bufferMutex_); // Acquire exclusive (write) lock
 
-    if (imageBuffer_.size() >= MAX_BUFFER_SIZE)
-    {
-        imageBuffer_.pop_front();
-    }
-
-    imageBuffer_.push_back(newImage);
+    imageBuffer_->push(newImage);
 }
 
 void ICamera::detectedState()
@@ -1066,61 +1347,4 @@ std::shared_ptr<const ParameterOwner> ICamera::getSharedParameterOwner() const
     return std::static_pointer_cast<const ParameterOwner>(
         std::static_pointer_cast<const ICamera>(shared_from_this())
     );
-}
-
-
-///////////////////////////////////////////////////////////////////////////////////////
-
-
-ICamera::ICameraInfoImpl::ICameraInfoImpl(const std::shared_ptr<const ICamera>& cam)
-    : ParameterOwnerInfoImpl(cam),
-    cam_(cam)
-{
-}
-
-///////////////////////////////////////////////////////////////////////////////////////
-
-bool ICamera::ICameraInfoImpl::isDetected() const
-{
-    return cam_->isDetected();
-}
-
-bool ICamera::ICameraInfoImpl::isConnected() const
-{
-    return cam_->isConnected();
-}
-
-bool ICamera::ICameraInfoImpl::isGrabbing() const
-{
-    return cam_->isGrabbing();
-}
-
-bool ICamera::ICameraInfoImpl::disconnectionRequested() const
-{
-    return cam_->disconnectionRequested();
-}
-
-CameraState ICamera::ICameraInfoImpl::state() const
-{
-    return cam_->state();
-}
-
-bool ICamera::ICameraInfoImpl::areParametersPersistent() const
-{
-    return cam_->areParametersPersistent();
-}
-
-const std::string& ICamera::ICameraInfoImpl::interfaceId() const
-{
-    return cam_->interfaceId();
-}
-
-const std::string& ICamera::ICameraInfoImpl::serialNumber() const
-{
-    return cam_->serialNumber();
-}
-
-CameraInterface ICamera::ICameraInfoImpl::interfaceType() const
-{
-    return cam_->interfaceType();
 }

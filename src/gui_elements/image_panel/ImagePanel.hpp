@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include <wx/panel.h>
 #include <wx/image.h>
 #include <wx/bitmap.h>
@@ -22,7 +22,7 @@ public:
     // Enums
     //-----------------------------------------------------------------------------
 
-/**
+    /**
      * @brief Layout scaling policies for displaying the source image inside the panel canvas.
      */
     enum DisplayMode {
@@ -41,7 +41,14 @@ public:
      * @brief Constructs an ImagePanel canvas.
      * @param parent Pointer to the parent window layout.
      */
-    ImagePanel(wxWindow* parent);
+    ImagePanel(
+        wxWindow* parent,
+        wxWindowID winid = wxID_ANY,
+        const wxPoint& pos = wxDefaultPosition,
+        const wxSize& size = wxDefaultSize,
+        long style = wxTAB_TRAVERSAL | wxNO_BORDER,
+        const wxString& name = wxASCII_STR(wxPanelNameStr)
+    );
 
     ~ImagePanel() = default;
 

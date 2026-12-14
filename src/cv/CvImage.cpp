@@ -9,7 +9,8 @@ CvImage::CvImage()
 
 CvImage::CvImage(const CvImage& other)
     : mat_(other.mat_),
-    timestamp_(other.timestamp_),
+    systemTimepoint_(other.systemTimepoint_),
+    steadyTimepoint_(other.steadyTimepoint_),
     hasValidMat_(other.hasValidMat_),
     origin_(other.origin_)
 {
@@ -17,7 +18,8 @@ CvImage::CvImage(const CvImage& other)
 
 CvImage::CvImage(CvImage&& other) noexcept
     : mat_(std::move(other.mat_)),
-    timestamp_(other.timestamp_),
+    systemTimepoint_(other.systemTimepoint_),
+    steadyTimepoint_(other.steadyTimepoint_),
     hasValidMat_(other.hasValidMat_),
     origin_(other.origin_)
 {
@@ -27,7 +29,8 @@ CvImage::CvImage(CvImage&& other) noexcept
 CvImage::CvImage(const cv::Mat& mat)
 {
     mat_ = mat;
-    timestamp_ = std::chrono::system_clock::now();
+    systemTimepoint_ = std::chrono::system_clock::now();
+    steadyTimepoint_ = std::chrono::steady_clock::now();
     hasValidMat_ = true;
 }
 
@@ -41,7 +44,8 @@ CvImage CvImage::clone() const
     CvImage cloned;
 
     cloned.mat_ = mat_.clone();
-    cloned.timestamp_ = timestamp_;
+    cloned.systemTimepoint_ = systemTimepoint_;
+    cloned.steadyTimepoint_ = steadyTimepoint_;
     cloned.hasValidMat_ = hasValidMat_;
     cloned.origin_ = origin_;
 
@@ -90,7 +94,9 @@ CvImage& CvImage::operator=(const CvImage& other)
 
     mat_ = other.mat_;
 
-    timestamp_ = other.timestamp_;
+    systemTimepoint_ = other.systemTimepoint_;
+
+    steadyTimepoint_ = other.steadyTimepoint_;
 
     hasValidMat_ = other.hasValidMat_;
 
@@ -178,11 +184,11 @@ CvImage::Timestamp CvImage::timestamp() const
     CvImage::Timestamp imageTimestamp;
 
     // Get milliseconds
-    auto duration = timestamp_.time_since_epoch();
+    auto duration = systemTimepoint_.time_since_epoch();
     auto millis = std::chrono::duration_cast<std::chrono::milliseconds>(duration).count() % 1000;
 
     // Get std::tm
-    std::time_t timeT = std::chrono::system_clock::to_time_t(timestamp_);
+    std::time_t timeT = std::chrono::system_clock::to_time_t(systemTimepoint_);
     std::tm* tm = std::localtime(&timeT);
 
     imageTimestamp.milliSecond = static_cast<int>(millis);
@@ -196,9 +202,14 @@ CvImage::Timestamp CvImage::timestamp() const
     return imageTimestamp;
 }
 
-std::chrono::system_clock::time_point CvImage::timepoint() const
+std::chrono::system_clock::time_point CvImage::systemTimepoint() const
 {
-    return timestamp_;
+    return systemTimepoint_;
+}
+
+std::chrono::steady_clock::time_point CvImage::steadyTimepoint() const
+{
+    return steadyTimepoint_;
 }
 
 CvImage CvImage::rotate(
@@ -542,7 +553,8 @@ void CvImage::read(const std::string& path)
     {
         mat_ = loaded;
 
-        timestamp_ = std::chrono::system_clock::now();
+        systemTimepoint_ = std::chrono::system_clock::now();
+        steadyTimepoint_ = std::chrono::steady_clock::now();
         hasValidMat_ = true;
     }
 }
@@ -557,6 +569,11 @@ const cv::Mat& CvImage::mat() const
     return mat_;
 }
 
+const cv::Point& CvImage::origin() const
+{
+    return origin_;
+}
+
 ///////////////////////////////////////////////////////////
 
 CvImage CvImage::fromOperation(
@@ -566,7 +583,8 @@ CvImage CvImage::fromOperation(
     CvImage img;
 
     img.mat_ = mat;
-    img.timestamp_ = src->timestamp_;
+    img.systemTimepoint_ = src->systemTimepoint_;
+    img.steadyTimepoint_ = src->steadyTimepoint_;
     img.hasValidMat_ = true;
     img.origin_ = src->origin_;
 

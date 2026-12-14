@@ -14,6 +14,7 @@
 #include <gui_elements/busy_overlay/BusyOverlay.hpp>
 #include <gui_elements/parameter/ParameterWidgetList.hpp>
 #include <gui_elements/parameter/ParameterWidget.hpp>
+#include <gui_elements/persistent_tooltip/PersistentToolTip.hpp>
 #include <camera/ICameraInfo.hpp>
 #include <parameter/ParameterInfo.hpp>
 #include "camera/CameraWidgetList.hpp"
@@ -35,17 +36,10 @@ CameraAssistantView::CameraAssistantView(
     m_loadAppSettings = fileMenu->Append(wxID_OPEN, "&Open\tCtrl+O", "Open settings");
     m_saveAppSettings = fileMenu->Append(wxID_SAVE, "&Save\tCtrl+S", "Save current app settings");
     m_saveAppSettingsAs = fileMenu->Append(wxID_SAVEAS, "&Save As...\tCtrl+Shift+S", "Save current app settings as...");
-    fileMenu->AppendSeparator();
-    fileMenu->Append(wxID_EXIT, "E&xit\tAlt+F4", "Quit this program");
-
-    // Create the Help menu
-    wxMenu* helpMenu = new wxMenu;
-    helpMenu->Append(wxID_ABOUT, "&About\tF1", "Show informations");
 
     // Create the menu bar and attach the menus
     wxMenuBar* menuBar = new wxMenuBar;
     menuBar->Append(fileMenu, "&File");
-    menuBar->Append(helpMenu, "&Help");
 
     menuBar->SetBackgroundColour(GetBackgroundColour());
 
@@ -75,15 +69,14 @@ CameraAssistantView::CameraAssistantView(
     wxDisplay display(wxDisplay::GetFromWindow(this));
     wxRect screenRect = display.GetClientArea();
 
-    // Initial size: 80%x80% of screen, but never smaller than our minimum
-    const int width = std::max((int)(screenRect.GetWidth() * 0.8), kMinFrameSize.x);
+    // Initial size: 90%x60% of screen, but never smaller than our minimum
+    const int width = std::max((int)(screenRect.GetWidth() * 0.90), kMinFrameSize.x);
     const int height = std::max((int)(screenRect.GetHeight() * 0.6), kMinFrameSize.y);
     SetSize(wxSize(width, height));
 
     Centre();
     
     Bind(wxEVT_CLOSE_WINDOW, &CameraAssistantView::OnClose, this);
-    //Bind(wxEVT_MENU, &CalibrationView::OnClose, this, wxID_EXIT);
     Bind(wxEVT_MENU, &CameraAssistantView::OnLoadSettings, this, wxID_OPEN);
     Bind(wxEVT_MENU, &CameraAssistantView::OnSaveSettings, this, wxID_SAVE);
     Bind(wxEVT_MENU, &CameraAssistantView::OnSaveSettingsAs, this, wxID_SAVEAS);
@@ -106,7 +99,7 @@ void CameraAssistantView::Open()
 
 void CameraAssistantView::SetCamerasConfigPath(const wxString& path)
 {
-    m_txtFilePath->SetLabel(path);
+    m_txtFilePath->ChangeValue(path);
 }
 
 void CameraAssistantView::SetUiState(UiState uiState)
@@ -179,7 +172,7 @@ void CameraAssistantView::SelectDiscoveryBehaviour(const wxString& choice)
 
 void CameraAssistantView::UpdateCamera(const std::shared_ptr<ICameraInfo>& camera)
 {
-    std::shared_ptr widget = m_cameraList->GetWidget(camera->serialNumber());
+    std::shared_ptr widget = m_cameraList->GetWidget(camera->serial());
     if (!widget)
         return;
 
@@ -197,16 +190,22 @@ void CameraAssistantView::SetCameraOperation(
     widget->SetCameraOperation(camOp);
 }
 
+void CameraAssistantView::SelectCameraBehaviour(
+    const wxString& cameraId,
+    const wxString& cameraBehaviour)
+{
+    std::shared_ptr widget = m_cameraList->GetWidget(cameraId);
+    if (!widget)
+        return;
+
+    widget->SelectBehaviour(cameraBehaviour);
+}
+
 void CameraAssistantView::AppendCamera(
     const std::shared_ptr<ICameraInfo>& camera,
     const wxArrayString& camBehaviours)
 {
     m_cameraList->AppendCamera(camera, camBehaviours);
-}
-
-void CameraAssistantView::SelectCamera(const wxString& cameraId)
-{
-    m_cameraList->SelectCamera(cameraId);
 }
 
 std::optional<wxString> CameraAssistantView::GetSelectedCamera() const
@@ -427,7 +426,7 @@ wxPanel* CameraAssistantView::CreateCamerasPanel(wxWindow* parent)
 
     // Save Camera list Button
     wxImage saveImage("resources/save.png", wxBITMAP_TYPE_PNG);
-    saveImage.Rescale(18, 18);
+    saveImage.Rescale(18, 18, wxIMAGE_QUALITY_HIGH);
     wxBitmap saveBitmap(saveImage);
 
     wxBitmapButton* saveCameraList = new wxBitmapButton(camerasContentPanel, wxID_ANY, saveBitmap);
@@ -463,7 +462,12 @@ wxPanel* CameraAssistantView::CreateCamerasPanel(wxWindow* parent)
     m_visibilities->Bind(wxEVT_CHOICE, &CameraAssistantView::OnChangeVisibility, this);
 
     m_persistentEdits = new wxCheckBox(m_paramsContentPanel, wxID_ANY, "Persistent edits");
-    m_persistentEdits->SetToolTip("Check this box to make camera parameter edits persist when disconnected.\nNote that persistence may not survive power cycle on all parameters.");
+    PersistentToolTip::SetToolTip(
+        m_persistentEdits,
+        "Check this box to make camera parameter changes persist after disconnection.\n"
+        "Note that changes to some parameters may not persist after a power cycle.\n"
+        "For more information, refer to your camera manufacturer's official documentation.\n"
+    );
     m_persistentEdits->Bind(wxEVT_CHECKBOX, &CameraAssistantView::OnChangeParamsPersitence, this);
 
     choicesSizer->Add(m_categories, 0, wxEXPAND | wxALL, 0);

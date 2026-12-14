@@ -82,11 +82,6 @@ public:
      */
     void UncheckDebButton();
 
-    /**
-     * @brief Closes the configuration or parameter sub-frame that was last opened by a plugin.
-     */
-    void CloseLastParametersFrame();
-
 private:
     void RemoveSelectedWidgetImpl(const std::shared_ptr<BaseWidget>& baseWidget) override;
 
@@ -94,12 +89,8 @@ private:
 
     void OnShowDebugResult(wxCommandEvent& event);
 
-    void OnOpenPluginParameters(wxCommandEvent& event);
-
 private:
     std::shared_ptr<EvaluationPluginWidget> m_lastShowDebPlugin{ nullptr };
-
-    std::shared_ptr<EvaluationPluginWidget> m_lastParamsFrame{ nullptr };
 
     std::unordered_map<wxString, std::shared_ptr<EvaluationPluginWidget>> m_pluginIdtoItem;
 

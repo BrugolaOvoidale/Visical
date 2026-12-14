@@ -90,6 +90,18 @@ public:
      */
     template <typename Enum>
     static std::unordered_map<int, std::string> enumValuesToIntMap();
+
+    /**
+     * @brief Check if two maps have the same keys.
+     * @tparam Map1 The first map.
+     * @tparam Map2 The second map.
+     * @return true if both map have the same keys, if they have same size.
+     */
+    template <typename Map1, typename Map2>
+    static bool haveSameKeys(
+        const Map1& a,
+        const Map2& b
+    );
 };
 
 #include "UtilityFunctions.inl"

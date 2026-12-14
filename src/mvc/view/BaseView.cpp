@@ -37,6 +37,29 @@ std::optional<wxString> BaseView::OpenFileDialog(
     return std::nullopt;  // User canceled
 }
 
+std::optional<wxArrayString> BaseView::OpenFilesDialog(
+    const wxString& message,
+    const wxString& wildCard,
+    const wxString& defaultPath)
+{
+    wxFileDialog openFileDialog(
+        m_self,                                             // Parent window
+        message,                                            // Dialog title
+        defaultPath,                                        // Default directory (empty = current dir)
+        wxEmptyString,                                      // Default filename
+        wildCard,                                           // File wildcard filter
+        wxFD_OPEN | wxFD_FILE_MUST_EXIST | wxFD_MULTIPLE    // wxFD_SAVE | wxFD_OVERWRITE_PROMPT, etc.
+    );
+
+    if (openFileDialog.ShowModal() == wxID_CANCEL)
+        return std::nullopt;  // User canceled
+
+    wxArrayString filePaths;
+    openFileDialog.GetPaths(filePaths);
+
+    return filePaths;  // Returns the selected path
+}
+
 std::optional<wxString> BaseView::SaveFileDialog(
     const wxString& message,
     const wxString& wildCard,

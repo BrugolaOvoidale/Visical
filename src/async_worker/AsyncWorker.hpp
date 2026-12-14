@@ -38,7 +38,6 @@ protected:
      * @brief Enqueues a task associated with a standard MessageTask.
      * 
      * @param msgTag Tag identifying the task message.
-     * @param sourceId Identifier of the task source.
      * @param msgCtx Contextual information for the message.
      * @param method The member function representing the task logic.
      * @param obj The instance on which to run the task.
@@ -47,7 +46,6 @@ protected:
     template<typename Class, typename... MethodArgs, typename... CallArgs>
     void enqueueMessageTask(
         const MessageTag<MessageTask>& msgTag,
-        SourceId sourceId,
         MessageContext msgCtx,
         TaskResult(Class::* method)(MethodArgs...),
         Class* obj,
@@ -59,7 +57,6 @@ protected:
      * 
      * @tparam Payload The type of data carried by the task.
      * @param msgTag Tag identifying the task message.
-     * @param sourceId Identifier of the task source.
      * @param msgCtx Contextual information for the message.
      * @param method The member function representing the task logic, returning TaskResultP.
      * @param obj The instance on which to run the task.
@@ -68,7 +65,6 @@ protected:
     template<typename Payload, typename Class, typename... MethodArgs, typename... CallArgs>
     void enqueueMessageTask(
         const MessageTag<MessageTaskP<Payload>>& msgTag,
-        SourceId sourceId,
         MessageContext msgCtx,
         TaskResultP<Payload>(Class::* method)(MethodArgs...),
         Class* obj,

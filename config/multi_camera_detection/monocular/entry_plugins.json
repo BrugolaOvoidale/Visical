@@ -1,0 +1,83 @@
+[
+    {
+        "id": "contrast",
+        "threshold": 70.0,
+        "enabled": true,
+        "parameters": {
+            "contrast": {
+                "kernel_ratio": {
+                    "value": 0.05
+                },
+                "min_detectable_contrast": {
+                    "value": 50
+                },
+                "sufficient_contrast_threshold": {
+                    "value": 150
+                }
+            }
+        }
+    },
+    {
+        "id": "focus",
+        "threshold": 70.0,
+        "enabled": true,
+        "parameters": {
+            "focus": {
+                "gradient_percentile_divisor": {
+                    "value": 20.0
+                },
+                "gradient_scaling_factor": {
+                    "value": 4.5
+                },
+                "min_marks_count": {
+                    "value": 4
+                },
+                "min_score_offset": {
+                    "value": 0.25
+                },
+                "sigma": {
+                    "value": 0.5
+                }
+            }
+        }
+    },
+    {
+        "id": "illumination",
+        "threshold": 70.0,
+        "enabled": true,
+        "parameters": {
+            "illumination": {
+                "intensity_deviation_scale": {
+                    "value": 40.0
+                },
+                "kernel_ratio": {
+                    "value": 0.05
+                },
+                "score_offset_factor": {
+                    "value": 1.0
+                }
+            }
+        }
+    },
+    {
+        "id": "overexposure",
+        "threshold": 70.0,
+        "enabled": true,
+        "parameters": {
+            "overexposure": {
+                "max_area_ratio": {
+                    "value": 0.15
+                },
+                "max_threshold": {
+                    "value": 255
+                },
+                "min_threshold": {
+                    "value": 240
+                },
+                "min_visible_area_ratio": {
+                    "value": 0.9
+                }
+            }
+        }
+    }
+]

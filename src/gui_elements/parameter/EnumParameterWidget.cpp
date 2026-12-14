@@ -1,4 +1,4 @@
-﻿#include "EnumParameterWidget.hpp"
+#include "EnumParameterWidget.hpp"
 #include <wx/panel.h>
 #include <wx/choice.h>
 #include <parameter/enum/ParameterEnumInfo.hpp>

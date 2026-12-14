@@ -32,106 +32,16 @@ BaseWidgetList::BaseWidgetList(
 
 //////////////////////////////////////////////////////////////////////////
 
-void BaseWidgetList::OnScroll(wxScrollWinEvent& evt)
-{
-    evt.Skip();
-
-    // Throttle refreshes so we don't init/deinit widgets on every tiny thumb movement
-    if (!m_refreshPending)
-    {
-        m_refreshPending = true;
-        CallAfter([this]()
-            {
-                m_refreshPending = false;
-                RefreshVisibleWidgets();
-            });
-    }
-}
-
-void BaseWidgetList::OnSize(wxSizeEvent& event)
-{
-    event.Skip();
-
-    // Throttle refreshes so we don't init/deinit widgets on every tiny thumb movement
-    if (!m_refreshPending)
-    {
-        m_refreshPending = true;
-        CallAfter([this]()
-            {
-                m_refreshPending = false;
-                RefreshVisibleWidgets();
-            });
-    }
-}
-
-void BaseWidgetList::OnWidgetClicked(wxCommandEvent& evt)
-{
-    const wxUIntPtr clickedId = wxPtrToUInt(evt.GetClientData());
-    auto it = m_widgetIdtoItem.find(clickedId);
-    if (it == m_widgetIdtoItem.end())
-        return;
-
-    std::shared_ptr<BaseWidget> clicked = it->second;
-
-    // Check if clicking the same widget (toggle current)
-    if (m_selectedWidget == clicked)
-    {
-        if (!clicked->IsSelected())
-            m_selectedWidget = nullptr;
-    }
-    else
-    {
-        // Deselect previous
-        if (m_selectedWidget)
-            m_selectedWidget->SetSelected(false);
-
-        m_selectedWidget = clicked;
-    }
-
-    evt.Skip();
-}
-
-void BaseWidgetList::OnToggleMetaPanel(wxCommandEvent& evt)
-{
-    const wxUIntPtr clickedId = wxPtrToUInt(evt.GetClientData());
-    auto it = m_widgetIdtoItem.find(clickedId);
-    if (it == m_widgetIdtoItem.end())
-        return;
-
-
-    auto orderIt = std::find(m_order.begin(), m_order.end(), clickedId);
-    if (orderIt != m_order.end())
-    {
-        size_t index = std::distance(m_order.begin(), orderIt);
-
-        // Remove corresponding height
-        if (index < m_itemHeights.size())
-        {
-            m_itemHeights[index] = it->second->GetPreferredHeight();
-        }
-    }
-
-    RecalculateHeightsAndPositions();
-    RefreshVisibleWidgets();
-    evt.Skip();
-}
-
-//////////////////////////////////////////////////////////////////////////
-
 void BaseWidgetList::RemoveSelectedWidget()
 {
     if (!m_selectedWidget)
         return;
 
-    m_selectedWidget->Deinitialize();
-
-    const wxUIntPtr toRemoveId = m_itemToWidgetId.at(m_selectedWidget);
-
-    m_itemToWidgetId.erase(m_selectedWidget);
-
-    m_widgetIdtoItem.erase(toRemoveId);
-
     RemoveSelectedWidgetImpl(m_selectedWidget);
+
+    RemoveWidget(m_selectedWidget);
+
+    m_selectedWidget = nullptr;
 }
 
 void BaseWidgetList::RemoveAllWidgets()
@@ -157,6 +67,11 @@ void BaseWidgetList::UnselectWidget()
     m_selectedWidget = nullptr;
 }
 
+size_t BaseWidgetList::Count() const
+{
+    return m_itemToWidgetId.size();
+}
+
 /////////////////////////////////////////////////////////////////////////
 
 void BaseWidgetList::SetWidgets(const std::vector<std::shared_ptr<BaseWidget>>& widgets)
@@ -170,6 +85,7 @@ void BaseWidgetList::SetWidgets(const std::vector<std::shared_ptr<BaseWidget>>& 
             m_order.clear();
             m_itemHeights.clear();
             m_cumulativeY.clear();
+            m_selectedWidget = nullptr;
 
             for (const auto& w : widgets)
             {
@@ -192,6 +108,27 @@ void BaseWidgetList::SetWidgets(const std::vector<std::shared_ptr<BaseWidget>>& 
             RecalculateHeightsAndPositions();
             RefreshVisibleWidgets();
         });
+}
+
+std::shared_ptr<BaseWidget> BaseWidgetList::GetWidget(wxUIntPtr widgetId) const
+{
+    auto it = m_widgetIdtoItem.find(widgetId);
+    if (it == m_widgetIdtoItem.end())
+        return nullptr;
+
+    return it->second;
+}
+
+std::vector<std::shared_ptr<BaseWidget>> BaseWidgetList::GetAllWidgets(bool insertionOrder)
+{
+    std::vector<std::shared_ptr<BaseWidget>> allWidgets;
+
+    if (insertionOrder)
+        for (const wxUIntPtr id : m_order) allWidgets.push_back(m_widgetIdtoItem.at(id));
+    else
+        for (const auto& [w, _] : m_itemToWidgetId) allWidgets.push_back(w);
+
+    return allWidgets;
 }
 
 void BaseWidgetList::UpdateVirtualSize()
@@ -349,6 +286,9 @@ void BaseWidgetList::RemoveWidget(const std::shared_ptr<BaseWidget>& widget)
     // Remove from id -> widget map
     m_widgetIdtoItem.erase(widgetId);
 
+    if (m_selectedWidget == widget)
+        m_selectedWidget = nullptr;
+
     // Find index in order vector
     auto orderIt = std::find(m_order.begin(), m_order.end(), widgetId);
     if (orderIt != m_order.end())
@@ -367,4 +307,88 @@ void BaseWidgetList::RemoveWidget(const std::shared_ptr<BaseWidget>& widget)
 
     RecalculateHeightsAndPositions();
     RefreshVisibleWidgets();
+}
+
+void BaseWidgetList::OnScroll(wxScrollWinEvent& evt)
+{
+    evt.Skip();
+
+    // Throttle refreshes so we don't init/deinit widgets on every tiny thumb movement
+    if (!m_refreshPending)
+    {
+        m_refreshPending = true;
+        CallAfter([this]()
+            {
+                m_refreshPending = false;
+                RefreshVisibleWidgets();
+            });
+    }
+}
+
+void BaseWidgetList::OnSize(wxSizeEvent& event)
+{
+    event.Skip();
+
+    // Throttle refreshes so we don't init/deinit widgets on every tiny thumb movement
+    if (!m_refreshPending)
+    {
+        m_refreshPending = true;
+        CallAfter([this]()
+            {
+                m_refreshPending = false;
+                RefreshVisibleWidgets();
+            });
+    }
+}
+
+void BaseWidgetList::OnWidgetClicked(wxCommandEvent& evt)
+{
+    const wxUIntPtr clickedId = wxPtrToUInt(evt.GetClientData());
+    auto it = m_widgetIdtoItem.find(clickedId);
+    if (it == m_widgetIdtoItem.end())
+        return;
+
+    std::shared_ptr<BaseWidget> clicked = it->second;
+
+    // Check if clicking the same widget (toggle current)
+    if (m_selectedWidget == clicked)
+    {
+        if (!clicked->IsSelected())
+            m_selectedWidget = nullptr;
+    }
+    else
+    {
+        // Deselect previous
+        if (m_selectedWidget)
+            m_selectedWidget->SetSelected(false);
+
+        m_selectedWidget = clicked;
+    }
+
+    evt.Skip();
+}
+
+void BaseWidgetList::OnToggleMetaPanel(wxCommandEvent& evt)
+{
+    const wxUIntPtr clickedId = wxPtrToUInt(evt.GetClientData());
+    auto it = m_widgetIdtoItem.find(clickedId);
+    if (it == m_widgetIdtoItem.end())
+        return;
+
+
+    auto orderIt = std::find(m_order.begin(), m_order.end(), clickedId);
+    if (orderIt != m_order.end())
+    {
+        size_t index = std::distance(m_order.begin(), orderIt);
+
+        // Remove corresponding height
+        if (index < m_itemHeights.size())
+        {
+            m_itemHeights[index] = it->second->GetPreferredHeight();
+        }
+    }
+
+    RecalculateHeightsAndPositions();
+    RefreshVisibleWidgets();
+    evt.Skip();
 }

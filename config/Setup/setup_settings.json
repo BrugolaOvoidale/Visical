@@ -1,6 +1,5 @@
 {
-    "setup": {
-        "setup_params_path": "config/Setup/setup_params.json",
-		"calibration_mode": "automatic"
-    }
+    "calibration_mode": "automatic",
+    "rig_type": "monocular",
+    "setup_params_path": "config/setup/setup_params.json"
 }

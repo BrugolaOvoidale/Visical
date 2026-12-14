@@ -3,7 +3,7 @@
 
 
 template<typename MessageType>
-    requires std::derived_from<MessageType, Message>
+    requires std::derived_from<MessageType, IMessage>
 MessageSubscription<MessageType>& MessageSubscription<MessageType>::filterBy(std::function<bool(const MessageType&)> predicate)
 {
     std::unique_lock lock(mutex_);
@@ -14,7 +14,7 @@ MessageSubscription<MessageType>& MessageSubscription<MessageType>::filterBy(std
 }
 
 template<typename MessageType>
-    requires std::derived_from<MessageType, Message>
+    requires std::derived_from<MessageType, IMessage>
 MessageSubscription<MessageType>& MessageSubscription<MessageType>::unsetCustomFilter()
 {
     std::unique_lock lock(mutex_);
@@ -25,7 +25,7 @@ MessageSubscription<MessageType>& MessageSubscription<MessageType>::unsetCustomF
 }
 
 template<typename MessageType>
-    requires std::derived_from<MessageType, Message>
+    requires std::derived_from<MessageType, IMessage>
 std::optional<std::function<bool(const MessageType&)>> MessageSubscription<MessageType>::getCustomFilter() const
 {
     std::shared_lock lock(mutex_);
@@ -33,7 +33,7 @@ std::optional<std::function<bool(const MessageType&)>> MessageSubscription<Messa
 }
 
 template<typename MessageType>
-    requires std::derived_from<MessageType, Message>
+    requires std::derived_from<MessageType, IMessage>
 bool MessageSubscription<MessageType>::shouldAccept(const MessageType& event) const
 {
     std::shared_lock lock(mutex_);

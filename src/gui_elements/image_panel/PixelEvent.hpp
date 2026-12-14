@@ -25,5 +25,5 @@ private:
     wxPoint m_pixel;
 };
 
-// Payload: wxPoint
+// Payload: wxPoint ; wxString -> display Id
 wxDECLARE_EVENT(GUI_CTRL_HOVER_PIXEL, PixelEvent);

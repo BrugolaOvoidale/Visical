@@ -85,27 +85,4 @@ private:
     
     // Score threshold value
     double threshold_;
-
-private:
-    // Concrete implementation of PluginInfo used to provide a read-only interface to a Plugin.
-    class PluginInfoImpl : public PluginInfo
-    {
-    public:
-        /** @throw std::invalid_argument if plugin is nullptr. */
-        PluginInfoImpl(const std::shared_ptr<const IPlugin>& plugin);
-
-    private:
-        const std::string& id() const override;
-
-        const std::string& name() const override;
-
-        const std::string& description() const override;
-
-        double getThreshold() const override;
-
-        bool supportsDebugResults() const override;
-
-    private:
-        const std::shared_ptr<const IPlugin> plugin_;
-    };
 };

@@ -8,9 +8,9 @@
 
 // Forward declarations
 class CameraManager;
-class ICameraProxy;
 class ICameraInfo;
 class ICamera;
+class ICameraProxy;
 
 
 /**
@@ -40,6 +40,7 @@ public:
     struct CameraDTO
     {
         std::string id;                                         ///< Unique camera identifier.
+        std::string interfaceId;                                ///< Unique camera identifier used by the interface.
         CameraInterface camInterface;                           ///< Hardware interface type.
         bool paramsPersistence{ false };                        ///< See ICamera parameters persistance.
         CameraBehaviour behaviour{ CameraBehaviour::NONE };     ///< Desired automation level.
@@ -57,12 +58,12 @@ public:
     //-----------------------------------------------------------------------------
 
     /** @brief Initializes the model as a self-contained module. */
-    CameraAssistantModel(const std::shared_ptr<MessageLogger>& logger = nullptr);
+    CameraAssistantModel(const std::shared_ptr<Logger>& logger = nullptr);
 
     /** @brief Initializes the model with an external CameraManager. */
     CameraAssistantModel(
         const std::shared_ptr<CameraManager>& cameraManager,
-        const std::shared_ptr<MessageLogger>& logger = nullptr
+        const std::shared_ptr<Logger>& logger = nullptr
     );
 
     ~CameraAssistantModel();
@@ -108,6 +109,12 @@ public:
     TaskEnqueueResult connectCamera(const std::string& cameraId);
 
     /** 
+     * @brief Clear the camera.
+     * @returns false if camera is not registered.
+     */
+    TaskResult clearCamera(const std::string& cameraId);
+
+    /** 
      * @brief Disconnects the specified camera.
      * @returns REJECTED if camera is not registered, see ICamera::disconnect for more details.
      */
@@ -115,9 +122,9 @@ public:
 
     /** 
      * @brief Retrieves the information interface for a specific camera.
-     * @return Pointer to camera info, or nullptr if not registered.
+     * @return Camera info, or std::nullopt if not registered.
      */
-    std::shared_ptr<ICameraInfo> getCamera(const std::string& cameraId) const;
+    std::optional<CameraDescriptorInfo> getCamera(const std::string& cameraId) const;
 
     /** @brief Returns a list of all currently managed cameras and their behaviors. */
     std::vector<CameraDescriptorInfo> getAllCameras() const;
@@ -218,6 +225,28 @@ private:
         CameraBehaviour behaviour{ CameraBehaviour::NONE };
     };
 
+    void init();
+
+    TaskResult autoDiscoveryTask();
+
+    TaskResult discoverInterfaceTask(CameraInterface interfaceType);
+
+    TaskResult loadCamerasConfigTask(const std::vector<CameraDTO>& cameraVec);
+
+    void addPendingRegistration(CameraDescriptor reg);
+
+    void acceptPendingRegistration(const std::string& cameraId);
+
+    bool hasPendingRegistration(const std::string& cameraId);
+
+    void registerCamera(const CameraDescriptor& descr);
+
+    std::optional<CameraDescriptor> getCameraDescriptor(const std::string& cameraId);
+
+    void bindCameraMessages(const ICameraProxy& cam);
+
+    void bindCameraMessages(const std::shared_ptr<ICamera>& cam);
+
     // Catch Check camera message
     void doCameraCheck(const MessageTaskP<CameraState>& msg);
     void onCameraCheck(const MessageTaskP<CameraState>& msg);
@@ -238,6 +267,14 @@ private:
     void doCameraStopLive(const MessageTask& msg);
     void onCameraStopLive(const MessageTask& msg);
 
+	// Catch camera live acquisition frame success
+    void doCameraAcquistion(const Message& msg);
+    void onCameraAcquistion(const Message& msg);
+
+	// Catch camera live acquisition frame failed
+    void doCameraAcquistionFailed(const Message& msg);
+    void onCameraAcquistionFailed(const Message& msg);
+
 	// Catch camera snapshot acquisition frame message
     void doCameraTakeSnap(const MessageTask& msg);
     void onCameraTakeSnap(const MessageTask& msg);
@@ -249,30 +286,6 @@ private:
 	// Catch camera unregister message
     void doUnregisterCamera(const Message& msg);
     void onUnregisterCamera(const Message& msg);
-
-    void init();
-
-    TaskResult autoDiscoveryTask();
-
-    TaskResult discoverInterfaceTask(CameraInterface interfaceType);
-
-    TaskResult loadCamerasConfigTask(const std::vector<CameraDTO>& cameraVec);
-
-    void addPendingRegistration(CameraDescriptor reg);
-
-    void removePendingRegistration(const std::string& cameraId);
-
-    void acceptPendingRegistration(const std::string& cameraId);
-
-    bool hasPendingRegistration(const std::string& cameraId);
-
-    void registerCamera(const CameraDescriptor& descr);
-
-    std::optional<CameraDescriptor> getCameraDescriptor(const std::string& cameraId);
-
-    void bindCameraMessages(const std::shared_ptr<ICameraProxy>& cam);
-
-    void bindCameraMessages(const std::shared_ptr<ICamera>& cam);
 
 private:
     std::shared_ptr<CameraManager> cameraManager_;

@@ -1,9 +1,10 @@
 #pragma once
-#include <parameter/ParameterOwnerInfo.hpp>
+#include <memory>
 
 
 // Forward declarations
 class PluginInfo;
+class ParameterOwnerInfo;
 
 
 /**
@@ -13,7 +14,7 @@ class PluginInfo;
  * ownership logic. It is designed as an abstract base class to manage plugin state
  * and lifecycle information.
  */
-class PluginContextInfo : public virtual ParameterOwnerInfo
+class PluginContextInfo
 {
 public:
     //-----------------------------------------------------------------------------
@@ -34,6 +35,8 @@ public:
     // Class operators
     //-----------------------------------------------------------------------------
     
+    virtual std::shared_ptr<ParameterOwnerInfo> getParameterOwnerView() const = 0;
+
     /**
      * @brief Retrieves the associated plugin metadata.
      * @return A reference to the shared_ptr containing PluginInfo.

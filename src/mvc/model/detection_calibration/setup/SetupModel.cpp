@@ -3,485 +3,129 @@
 #include <parameter/ParameterUtils.hpp>
 #include <calibration/CameraIntrinsicsRegistry.hpp>
 #include <calibration/DistortionModelRegistry.hpp>
-#include "../SharedCameraIntrinsics.hpp"
+#include "CameraIntrinsicsBuilder.hpp"
+#include "CameraIntrinsicsModelMessages.hpp"
+#include "SetupModelMessages.hpp"
 
 
-SetupModel::SetupModel()
+SetupModel::SetupModel(const SharedObject<Rig>& rig)
+	: rig_(rig)
 {
-	init();
-
-	automaticMode();
-}
-
-SetupModel::SetupModel(const std::shared_ptr<SharedCameraIntrinsics>& camIntrinsics)
-{
-	if (!camIntrinsics)
-	{
-		throw std::invalid_argument("camIntrinsics is nullptr");
-	}
-
-	camIntrinsics_ = camIntrinsics;
-
 	init();
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////
 
-std::shared_ptr<SetupModel> SetupModel::create()
+std::shared_ptr<SetupModel> SetupModel::create(const SharedObject<Rig>& rig)
 {
 	struct Enabler : SetupModel
 	{
-		Enabler() : SetupModel()
+		Enabler(const SharedObject<Rig>& rig)
+			: SetupModel(rig)
 		{
 		}
 	};
 
-	return std::make_shared<Enabler>();
+	return std::make_shared<Enabler>(rig);
 }
 
-std::shared_ptr<SetupModel> SetupModel::create(const std::shared_ptr<SharedCameraIntrinsics>& camIntrinsics)
+void SetupModel::setRig(
+	const std::string& referenceCameraId,
+	const std::vector<std::string>& camerasIds)
 {
-	struct Enabler : SetupModel
+	if (std::find(camerasIds.begin(), camerasIds.end(), referenceCameraId) == camerasIds.end())
 	{
-		Enabler(const std::shared_ptr<SharedCameraIntrinsics>& camIntrinsics) : SetupModel(camIntrinsics)
+		throw std::invalid_argument("camerasIds must contain referenceCameraId");
+	}
+
+	std::unique_lock lock(mutex_);
+
+	const Rig oldRig = rig_.get();
+	std::unordered_map<std::string, CameraIntrinsics> camIntrinsics = oldRig.camerasIntrinsics();
+	std::unordered_map<std::string, EvaluatedCalibratedCamera> calibratedCameras = oldRig.calibratedCameras();
+
+	for (const auto& camId : camerasIds)
+	{
+		// It is new, add
+		if (!models_.contains(camId))
 		{
+			std::shared_ptr<CameraIntrinsicsBuilder> newModel = CameraIntrinsicsBuilder::create();
+
+			newModel->setParameters(getDefaultFilteredParams());
+
+			newModel->saveParameters();
+
+			newModel->subscribe(MSG_BUILT_CAMERA_INTRINSICS, &SetupModel::onBuiltCameraIntrinsics, this);
+
+			models_.emplace(
+				camId,
+				newModel
+			);
+
+			camIntrinsics.emplace(
+				camId,
+				newModel->getCameraIntrinsics()
+			);
 		}
-	};
-
-	return std::make_shared<Enabler>(camIntrinsics);
-}
-
-///////////////////////////////////////////////////////////////////////////////////////
-
-TaskResult SetupModel::setParameter(
-    const std::string& paramId,
-    const std::string& categoryId,
-    const std::string& value)
-{
-	TaskResult setRes = ParameterOwner::setParameter(paramId, categoryId, value);
-
-	if (setRes.isSuccess() && !paramsBatchUpdating_)
-	{
-		buildCamIntrinsics();
 	}
 
-    return setRes;
-}
-
-TaskResult SetupModel::setParameter(
-    const std::string& paramId,
-    const std::string& categoryId,
-    int value)
-{
-	TaskResult setRes = ParameterOwner::setParameter(paramId, categoryId, value);
-
-	if (setRes.isSuccess() && !paramsBatchUpdating_)
+	for (auto it = models_.begin(); it != models_.end(); )
 	{
-		buildCamIntrinsics();
-	}
+		const auto& camId = it->first;
+		const bool found = std::find(camerasIds.begin(), camerasIds.end(), camId) != camerasIds.end();
 
-	return setRes;
-}
-
-TaskResult SetupModel::setParameter(
-    const std::string& paramId,
-    const std::string& categoryId,
-    double value)
-{
-	TaskResult setRes = ParameterOwner::setParameter(paramId, categoryId, value);
-
-	if (setRes.isSuccess() && !paramsBatchUpdating_)
-	{
-		buildCamIntrinsics();
-	}
-
-	return setRes;
-}
-
-TaskResult SetupModel::setParameter(
-    const std::string& paramId,
-    const std::string& categoryId,
-    bool value)
-{
-	TaskResult setRes = ParameterOwner::setParameter(paramId, categoryId, value);
-
-	if (setRes.isSuccess() && !paramsBatchUpdating_)
-	{
-		buildCamIntrinsics();
-	}
-
-	return setRes;
-}
-
-TaskResult SetupModel::setParameter(
-	const std::string& paramId,
-	const std::string& categoryId,
-	const std::variant<std::monostate, std::string, int, double, bool>& value)
-{
-	TaskResult setRes = ParameterOwner::setParameter(paramId, categoryId, value);
-
-	if (setRes.isSuccess() && !paramsBatchUpdating_)
-	{
-		buildCamIntrinsics();
-	}
-
-	return setRes;
-}
-
-TaskResult SetupModel::setParameters(const std::vector<DTO>& params)
-{
-	paramsBatchUpdating_ = true;
-
-	TaskResult setRes = ParameterOwner::setParameters(params);
-
-	paramsBatchUpdating_ = false;
-
-	if (setRes.isSuccess())
-	{
-		buildCamIntrinsics();
-	}
-
-	return setRes;
-}
-
-TaskResult SetupModel::resetParameter(
-    const std::string& paramId,
-    const std::string& categoryId)
-{
-	TaskResult resetRes = ParameterOwner::resetParameter(paramId, categoryId);
-
-	if (resetRes.isSuccess())
-	{
-		buildCamIntrinsics();
-	}
-
-	return resetRes;
-}
-
-TaskResult SetupModel::resetDirtyParameters()
-{
-	paramsBatchUpdating_ = true;
-
-	TaskResult resetRes = ParameterOwner::resetDirtyParameters();
-
-	paramsBatchUpdating_ = false;
-
-	if (resetRes.isSuccess())
-	{
-		buildCamIntrinsics();
-	}
-
-	return resetRes;
-}
-
-TaskResult SetupModel::automaticMode()
-{
-	try
-	{
-		CameraIntrinsics camIntrinsics = CameraIntrinsics::automatic(
-			getRequiredParameter("image_width", CameraIntrinsicsRegistry::CATEGORY)->getValue<int>(),
-			getRequiredParameter("image_height", CameraIntrinsicsRegistry::CATEGORY)->getValue<int>(),
-			UtilityFunctions::enumFromString<DistortionModel::Type>(
-				getRequiredParameter("distortion_type", DistortionModelRegistry::CATEGORY)->getValue<std::string>()).value()
-		);
-
-		if (!camIntrinsics_)
+		if (!found)
 		{
-			camIntrinsics_ = std::make_shared<SharedCameraIntrinsics>(std::move(camIntrinsics));
+			camIntrinsics.erase(camId);
+			calibratedCameras.erase(camId);
+			it = models_.erase(it);   // erase returns iterator to the next element
 		}
 		else
 		{
-			camIntrinsics_->set(std::move(camIntrinsics));
+			++it;
 		}
-
-	}
-	catch (const std::exception& ex)
-	{
-		return { false, { ex.what(), Log::Level::LVL_ERROR } };
 	}
 
-	return true;
+	rig_.set({
+		referenceCameraId,
+		std::move(camIntrinsics),
+		std::move(calibratedCameras),
+	});
 }
 
-TaskResult SetupModel::fromHardwareMode()
+const SharedObject<Rig>& SetupModel::getRig() const
 {
-	try
-	{
-		CameraIntrinsics camIntrinsics = CameraIntrinsics::fromHardware(
-			getRequiredParameter("image_width", CameraIntrinsicsRegistry::CATEGORY)->getValue<int>(),
-			getRequiredParameter("image_height", CameraIntrinsicsRegistry::CATEGORY)->getValue<int>(),
-			getRequiredParameter("focal_length", CameraIntrinsicsRegistry::CATEGORY)->getValue<double>(),
-			getRequiredParameter("pixel_pitch_width", CameraIntrinsicsRegistry::CATEGORY)->getValue<double>(),
-			getRequiredParameter("pixel_pitch_height", CameraIntrinsicsRegistry::CATEGORY)->getValue<double>(),
-			UtilityFunctions::enumFromString<DistortionModel::Type>(
-				getRequiredParameter("distortion_type", DistortionModelRegistry::CATEGORY)->getValue<std::string>()).value()
-		);
-
-		if (!camIntrinsics_)
-		{
-			camIntrinsics_ = std::make_shared<SharedCameraIntrinsics>(std::move(camIntrinsics));
-		}
-		else
-		{
-			camIntrinsics_->set(std::move(camIntrinsics));
-		}
-	}
-	catch (const std::exception& ex)
-	{
-		return { false, { ex.what(), Log::Level::LVL_ERROR } };
-	}
-	
-	return true;
+	return rig_;
 }
 
-TaskResult SetupModel::freeMode()
+void SetupModel::setCameraIntrinsicsMode(CameraIntrinsics::Mode mode)
 {
-	try
-	{
-		const DistortionModel::Type distType = UtilityFunctions::enumFromString<DistortionModel::Type>(
-			getRequiredParameter("distortion_type", DistortionModelRegistry::CATEGORY)->getValue<std::string>()
-		).value();
-	
-		std::optional<DistortionModel> distModel;
-
-		switch (distType)
-		{
-			case DistortionModel::Type::STANDARD:
-				distModel = DistortionModel::standard(
-					getRequiredParameter("k1", DistortionModelRegistry::CATEGORY_STANDARD)->getValue<double>(),
-					getRequiredParameter("k2", DistortionModelRegistry::CATEGORY_STANDARD)->getValue<double>(),
-					getRequiredParameter("p1", DistortionModelRegistry::CATEGORY_STANDARD)->getValue<double>(),
-					getRequiredParameter("p2", DistortionModelRegistry::CATEGORY_STANDARD)->getValue<double>(),
-					getRequiredParameter("k3", DistortionModelRegistry::CATEGORY_STANDARD)->getValue<double>()
-				);
-
-				break;
-
-			case DistortionModel::Type::RATIONAL:
-				distModel = DistortionModel::rational(
-					getRequiredParameter("k1", DistortionModelRegistry::CATEGORY_STANDARD)->getValue<double>(),
-					getRequiredParameter("k2", DistortionModelRegistry::CATEGORY_STANDARD)->getValue<double>(),
-					getRequiredParameter("p1", DistortionModelRegistry::CATEGORY_STANDARD)->getValue<double>(),
-					getRequiredParameter("p2", DistortionModelRegistry::CATEGORY_STANDARD)->getValue<double>(),
-					getRequiredParameter("k3", DistortionModelRegistry::CATEGORY_STANDARD)->getValue<double>(),
-					getRequiredParameter("k4", DistortionModelRegistry::CATEGORY_RATIONAL)->getValue<double>(),
-					getRequiredParameter("k5", DistortionModelRegistry::CATEGORY_RATIONAL)->getValue<double>(),
-					getRequiredParameter("k6", DistortionModelRegistry::CATEGORY_RATIONAL)->getValue<double>()
-				);
-
-				break;
-
-			case DistortionModel::Type::THIN_PRISM:
-				distModel = DistortionModel::thinPrism(
-					getRequiredParameter("k1", DistortionModelRegistry::CATEGORY_STANDARD)->getValue<double>(),
-					getRequiredParameter("k2", DistortionModelRegistry::CATEGORY_STANDARD)->getValue<double>(),
-					getRequiredParameter("p1", DistortionModelRegistry::CATEGORY_STANDARD)->getValue<double>(),
-					getRequiredParameter("p2", DistortionModelRegistry::CATEGORY_STANDARD)->getValue<double>(),
-					getRequiredParameter("k3", DistortionModelRegistry::CATEGORY_STANDARD)->getValue<double>(),
-					getRequiredParameter("k4", DistortionModelRegistry::CATEGORY_RATIONAL)->getValue<double>(),
-					getRequiredParameter("k5", DistortionModelRegistry::CATEGORY_RATIONAL)->getValue<double>(),
-					getRequiredParameter("k6", DistortionModelRegistry::CATEGORY_RATIONAL)->getValue<double>(),
-					getRequiredParameter("s1", DistortionModelRegistry::CATEGORY_THIN_PRISM)->getValue<double>(),
-					getRequiredParameter("s2", DistortionModelRegistry::CATEGORY_THIN_PRISM)->getValue<double>(),
-					getRequiredParameter("s3", DistortionModelRegistry::CATEGORY_THIN_PRISM)->getValue<double>(),
-					getRequiredParameter("s4", DistortionModelRegistry::CATEGORY_THIN_PRISM)->getValue<double>()
-				);
-
-				break;
-
-			case DistortionModel::Type::TILTED:
-				distModel = DistortionModel::tilted(
-					getRequiredParameter("k1", DistortionModelRegistry::CATEGORY_STANDARD)->getValue<double>(),
-					getRequiredParameter("k2", DistortionModelRegistry::CATEGORY_STANDARD)->getValue<double>(),
-					getRequiredParameter("p1", DistortionModelRegistry::CATEGORY_STANDARD)->getValue<double>(),
-					getRequiredParameter("p2", DistortionModelRegistry::CATEGORY_STANDARD)->getValue<double>(),
-					getRequiredParameter("k3", DistortionModelRegistry::CATEGORY_STANDARD)->getValue<double>(),
-					getRequiredParameter("k4", DistortionModelRegistry::CATEGORY_RATIONAL)->getValue<double>(),
-					getRequiredParameter("k5", DistortionModelRegistry::CATEGORY_RATIONAL)->getValue<double>(),
-					getRequiredParameter("k6", DistortionModelRegistry::CATEGORY_RATIONAL)->getValue<double>(),
-					getRequiredParameter("s1", DistortionModelRegistry::CATEGORY_THIN_PRISM)->getValue<double>(),
-					getRequiredParameter("s2", DistortionModelRegistry::CATEGORY_THIN_PRISM)->getValue<double>(),
-					getRequiredParameter("s3", DistortionModelRegistry::CATEGORY_THIN_PRISM)->getValue<double>(),
-					getRequiredParameter("s4", DistortionModelRegistry::CATEGORY_THIN_PRISM)->getValue<double>(),
-					getRequiredParameter("tx", DistortionModelRegistry::CATEGORY_TILTED)->getValue<double>(),
-					getRequiredParameter("ty", DistortionModelRegistry::CATEGORY_TILTED)->getValue<double>()
-				);
-
-				break;
-		}
-
-		CameraIntrinsics camIntrinsics = CameraIntrinsics::free(
-			getRequiredParameter("image_width", CameraIntrinsicsRegistry::CATEGORY)->getValue<int>(),
-			getRequiredParameter("image_height", CameraIntrinsicsRegistry::CATEGORY)->getValue<int>(),
-			getRequiredParameter("focal_length_x", CameraIntrinsicsRegistry::CATEGORY)->getValue<double>(),
-			getRequiredParameter("focal_length_y", CameraIntrinsicsRegistry::CATEGORY)->getValue<double>(),
-			getRequiredParameter("principal_point_x", CameraIntrinsicsRegistry::CATEGORY)->getValue<double>(),
-			getRequiredParameter("principal_point_y", CameraIntrinsicsRegistry::CATEGORY)->getValue<double>(),
-			distModel.value()
-		);
-
-		if (!camIntrinsics_)
-		{
-			camIntrinsics_ = std::make_shared<SharedCameraIntrinsics>(std::move(camIntrinsics));
-		}
-		else
-		{
-			camIntrinsics_->set(std::move(camIntrinsics));
-		}
-	}
-	catch (const std::exception& ex)
-	{
-		return { false, { ex.what(), Log::Level::LVL_ERROR } };
-	}
-
-	return true;
+	cameraIntrinsicsMode_ = mode;
 }
 
-std::shared_ptr<SharedCameraIntrinsics> SetupModel::getCamIntrinsics() const
+CameraIntrinsics::Mode SetupModel::getCameraIntrinsicsMode() const
 {
-	return camIntrinsics_;
+	return cameraIntrinsicsMode_;
 }
 
-std::vector<std::shared_ptr<ParameterInfo>> SetupModel::getCamIntrinsicsParameters() const
+std::shared_ptr<CameraIntrinsicsBuilder> SetupModel::getBuilder(const std::string& cameraId)
 {
-	std::vector<std::shared_ptr<ParameterInfo>> params;
+	if (!models_.contains(cameraId))
+		return nullptr;
 
-	switch (camIntrinsics_->get()->mode())
-	{
-		case CameraIntrinsics::Mode::AUTOMATIC:
-			params.push_back(getRequiredParameter("image_width", CameraIntrinsicsRegistry::CATEGORY));
-			params.push_back(getRequiredParameter("image_height", CameraIntrinsicsRegistry::CATEGORY));
-
-			break;
-
-		case CameraIntrinsics::Mode::FROM_HARDWARE:
-			params.push_back(getRequiredParameter("image_width", CameraIntrinsicsRegistry::CATEGORY));
-			params.push_back(getRequiredParameter("image_height", CameraIntrinsicsRegistry::CATEGORY));
-			params.push_back(getRequiredParameter("focal_length", CameraIntrinsicsRegistry::CATEGORY));
-			params.push_back(getRequiredParameter("pixel_pitch_width", CameraIntrinsicsRegistry::CATEGORY));
-			params.push_back(getRequiredParameter("pixel_pitch_height", CameraIntrinsicsRegistry::CATEGORY));
-
-			break;
-
-		case CameraIntrinsics::Mode::FREE:
-			params.push_back(getRequiredParameter("image_width", CameraIntrinsicsRegistry::CATEGORY));
-			params.push_back(getRequiredParameter("image_height", CameraIntrinsicsRegistry::CATEGORY));
-
-			break;
-	}
-
-	return params;
+	return models_.at(cameraId);
 }
 
-std::vector<std::shared_ptr<ParameterInfo>> SetupModel::getDistortionModelParameters() const
+std::vector<std::shared_ptr<CameraIntrinsicsBuilder>> SetupModel::getAllBuilders()
 {
-	std::vector<std::shared_ptr<ParameterInfo>> params;
+	std::unique_lock lock(mutex_);
 
-	switch (camIntrinsics_->get()->mode())
-	{
-		case CameraIntrinsics::Mode::AUTOMATIC:
-			params.push_back(getRequiredParameter("distortion_type", DistortionModelRegistry::CATEGORY));
+	std::vector<std::shared_ptr<CameraIntrinsicsBuilder>> builders;
+	builders.reserve(models_.size());
 
-			break;
+	for (const auto& [_, m] : models_) builders.push_back(m);
 
-		case CameraIntrinsics::Mode::FROM_HARDWARE:
-			params.push_back(getRequiredParameter("distortion_type", DistortionModelRegistry::CATEGORY));
-
-			break;
-
-		case CameraIntrinsics::Mode::FREE:
-		{
-			params.push_back(getRequiredParameter("distortion_type", DistortionModelRegistry::CATEGORY));
-
-			const DistortionModel::Type distType = UtilityFunctions::enumFromString<DistortionModel::Type>(
-				getRequiredParameter("distortion_type", DistortionModelRegistry::CATEGORY)->getValue<std::string>()
-			).value();
-
-			switch (distType)
-			{
-				case DistortionModel::Type::STANDARD:
-					params.push_back(getRequiredParameter("k1", DistortionModelRegistry::CATEGORY_STANDARD));
-					params.push_back(getRequiredParameter("k2", DistortionModelRegistry::CATEGORY_STANDARD));
-					params.push_back(getRequiredParameter("p1", DistortionModelRegistry::CATEGORY_STANDARD));
-					params.push_back(getRequiredParameter("p2", DistortionModelRegistry::CATEGORY_STANDARD));
-					params.push_back(getRequiredParameter("k3", DistortionModelRegistry::CATEGORY_STANDARD));
-					break;
-
-				case DistortionModel::Type::RATIONAL:
-					params.push_back(getRequiredParameter("k1", DistortionModelRegistry::CATEGORY_STANDARD));
-					params.push_back(getRequiredParameter("k2", DistortionModelRegistry::CATEGORY_STANDARD));
-					params.push_back(getRequiredParameter("p1", DistortionModelRegistry::CATEGORY_STANDARD));
-					params.push_back(getRequiredParameter("p2", DistortionModelRegistry::CATEGORY_STANDARD));
-					params.push_back(getRequiredParameter("k3", DistortionModelRegistry::CATEGORY_STANDARD));
-					params.push_back(getRequiredParameter("k4", DistortionModelRegistry::CATEGORY_RATIONAL));
-					params.push_back(getRequiredParameter("k5", DistortionModelRegistry::CATEGORY_RATIONAL));
-					params.push_back(getRequiredParameter("k6", DistortionModelRegistry::CATEGORY_RATIONAL));
-					break;
-
-				case DistortionModel::Type::THIN_PRISM:
-					params.push_back(getRequiredParameter("k1", DistortionModelRegistry::CATEGORY_STANDARD));
-					params.push_back(getRequiredParameter("k2", DistortionModelRegistry::CATEGORY_STANDARD));
-					params.push_back(getRequiredParameter("p1", DistortionModelRegistry::CATEGORY_STANDARD));
-					params.push_back(getRequiredParameter("p2", DistortionModelRegistry::CATEGORY_STANDARD));
-					params.push_back(getRequiredParameter("k3", DistortionModelRegistry::CATEGORY_STANDARD));
-					params.push_back(getRequiredParameter("k4", DistortionModelRegistry::CATEGORY_RATIONAL));
-					params.push_back(getRequiredParameter("k5", DistortionModelRegistry::CATEGORY_RATIONAL));
-					params.push_back(getRequiredParameter("k6", DistortionModelRegistry::CATEGORY_RATIONAL));
-					params.push_back(getRequiredParameter("s1", DistortionModelRegistry::CATEGORY_THIN_PRISM));
-					params.push_back(getRequiredParameter("s2", DistortionModelRegistry::CATEGORY_THIN_PRISM));
-					params.push_back(getRequiredParameter("s3", DistortionModelRegistry::CATEGORY_THIN_PRISM));
-					params.push_back(getRequiredParameter("s4", DistortionModelRegistry::CATEGORY_THIN_PRISM));
-					break;
-
-				case DistortionModel::Type::TILTED:
-					params.push_back(getRequiredParameter("k1", DistortionModelRegistry::CATEGORY_STANDARD));
-					params.push_back(getRequiredParameter("k2", DistortionModelRegistry::CATEGORY_STANDARD));
-					params.push_back(getRequiredParameter("p1", DistortionModelRegistry::CATEGORY_STANDARD));
-					params.push_back(getRequiredParameter("p2", DistortionModelRegistry::CATEGORY_STANDARD));
-					params.push_back(getRequiredParameter("k3", DistortionModelRegistry::CATEGORY_STANDARD));
-					params.push_back(getRequiredParameter("k4", DistortionModelRegistry::CATEGORY_RATIONAL));
-					params.push_back(getRequiredParameter("k5", DistortionModelRegistry::CATEGORY_RATIONAL));
-					params.push_back(getRequiredParameter("k6", DistortionModelRegistry::CATEGORY_RATIONAL));
-					params.push_back(getRequiredParameter("s1", DistortionModelRegistry::CATEGORY_THIN_PRISM));
-					params.push_back(getRequiredParameter("s2", DistortionModelRegistry::CATEGORY_THIN_PRISM));
-					params.push_back(getRequiredParameter("s3", DistortionModelRegistry::CATEGORY_THIN_PRISM));
-					params.push_back(getRequiredParameter("s4", DistortionModelRegistry::CATEGORY_THIN_PRISM));
-					params.push_back(getRequiredParameter("tx", DistortionModelRegistry::CATEGORY_TILTED));
-					params.push_back(getRequiredParameter("ty", DistortionModelRegistry::CATEGORY_TILTED));
-					break;
-			}
-
-			break;
-		}
-	}
-
-	return params;
-}
-
-std::vector<std::shared_ptr<ParameterInfo>> SetupModel::getCamMatrixParameters() const
-{
-	std::vector<std::shared_ptr<ParameterInfo>> params;
-
-	switch (camIntrinsics_->get()->mode())
-	{
-	case CameraIntrinsics::Mode::AUTOMATIC:
-
-		break;
-
-	case CameraIntrinsics::Mode::FROM_HARDWARE:
-
-		break;
-
-	case CameraIntrinsics::Mode::FREE:
-		params.push_back(getRequiredParameter("focal_length_x", CameraIntrinsicsRegistry::CATEGORY));
-		params.push_back(getRequiredParameter("focal_length_y", CameraIntrinsicsRegistry::CATEGORY));
-		params.push_back(getRequiredParameter("principal_point_x", CameraIntrinsicsRegistry::CATEGORY));
-		params.push_back(getRequiredParameter("principal_point_y", CameraIntrinsicsRegistry::CATEGORY));
-
-		break;
-	}
-
-	return params;
+	return builders;
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////
@@ -490,38 +134,75 @@ void SetupModel::init()
 {
 	std::vector<std::shared_ptr<ParameterInfo>> infoVec;
 
-	CameraIntrinsicsRegistry camIntrinsicsRegistry;
-	UtilityFunctions::moveInto(camIntrinsicsRegistry.getAllParameters(), infoVec);
+	{
+		CameraIntrinsicsRegistry camIntrinsicsRegistry;
+		UtilityFunctions::moveInto(camIntrinsicsRegistry.getAllParameters(), infoVec);
+	}
 
-	//
-	DistortionModelRegistry distModelRegistry;
-	UtilityFunctions::moveInto(distModelRegistry.getAllParameters(), infoVec);
+	{
+		DistortionModelRegistry distModelRegistry;
+		UtilityFunctions::moveInto(distModelRegistry.getAllParameters(), infoVec);
+	}
 
 	initParameters(infoVec);
-}
 
-void SetupModel::buildCamIntrinsics()
-{
-	switch (camIntrinsics_->get()->mode())
 	{
-	case CameraIntrinsics::Mode::AUTOMATIC:
-		automaticMode();
+		const std::vector<std::string>& camerasIds = rig_.get().camerasIds();
 
-		break;
+		for (const auto& camId : camerasIds)
+		{
+			std::shared_ptr<CameraIntrinsicsBuilder> newModel = CameraIntrinsicsBuilder::create();
 
-	case CameraIntrinsics::Mode::FROM_HARDWARE:
-		fromHardwareMode();
+			newModel->setParameters(getDefaultFilteredParams());
 
-		break;
+			newModel->saveParameters();
 
-	case CameraIntrinsics::Mode::FREE:
-		freeMode();
+			newModel->subscribe(MSG_BUILT_CAMERA_INTRINSICS, &SetupModel::onBuiltCameraIntrinsics, this);
 
-		break;
+			models_.emplace(
+				camId,
+				std::move(newModel)
+			);
+		}
 	}
 }
 
 std::shared_ptr<const ParameterOwner> SetupModel::getSharedParameterOwner() const
 {
 	return std::static_pointer_cast<const ParameterOwner>(shared_from_this());
+}
+
+//
+void SetupModel::builtCameraIntrinsics(const MessageP<CameraIntrinsics>& message)
+{
+	const SourceId sourceId = message.sourceId();
+	const CameraIntrinsics& cameraIntrinsics = message.body().getPayload();
+
+	std::unique_lock lock(mutex_);
+
+	for (const auto& [camId, model] : models_)
+	{
+		if (model->id() == sourceId)
+		{
+			const Rig oldRig = rig_.get();
+			std::unordered_map<std::string, CameraIntrinsics> newCamIntrinsics = oldRig.camerasIntrinsics();
+			std::unordered_map<std::string, EvaluatedCalibratedCamera> calibratedCameras = oldRig.calibratedCameras();
+			
+			newCamIntrinsics.at(camId) = cameraIntrinsics;
+			calibratedCameras.erase(camId);
+
+			rig_.set({
+				oldRig.referenceCameraId(),
+				std::move(newCamIntrinsics),
+				std::move(calibratedCameras)
+			});
+
+			break;
+		}
+	}
+}
+
+void SetupModel::onBuiltCameraIntrinsics(const MessageP<CameraIntrinsics>& message)
+{
+	builtCameraIntrinsics(message);
 }

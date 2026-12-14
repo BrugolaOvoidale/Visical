@@ -1,6 +1,6 @@
 {
-    "board_detection": {
-        "aruco": {
+    "pattern_parameters": {
+        "aruco_family": {
             "april_tag": {
                 "detection": {
                     "april_tag_critical_rad": 0.1745329201221466,
@@ -12,21 +12,17 @@
                     "april_tag_quad_decimate": 0.0,
                     "april_tag_quad_sigma": 0.0,
                     "corner_refinement_method": "CORNER_REFINE_NONE"
-                },
-                "geometry": {
-                    "dictionary": "DICT_APRILTAG_36h11",
-                    "marker_separation": 2.4
+                }
+            },
+            "aruco": {
+                "detection": {
+                    "corner_refinement_method": "CORNER_REFINE_NONE"
                 }
             },
             "charuco": {
                 "detection": {
-                    "corner_refinement_method": "CORNER_REFINE_NONE",
                     "min_markers": 2,
                     "try_refine_markers": false
-                },
-                "geometry": {
-                    "dictionary": "DICT_4X4_50",
-                    "square_size": 10.0
                 }
             },
             "detection": {
@@ -56,9 +52,6 @@
                 "relative_corner_refinement_win_size": 0.30000001192092896,
                 "use_aruco3_detection": false
             },
-            "geometry": {
-                "marker_length": 7.0
-            },
             "refine": {
                 "check_all_orders": true,
                 "error_correction_rate": 3.0,
@@ -74,12 +67,9 @@
                 "search_accuracy": "balanced",
                 "subpixel_accuracy": false
             },
-            "geometry": {
-                "square_size": 10.0
-            },
             "refine": {
                 "epsilon": 0.001,
-                "max_iterations": 30,
+                "max_iterations": 1000,
                 "term_criteria_type": "both",
                 "window_height": 11,
                 "window_width": 11,
@@ -90,15 +80,8 @@
         "circleboard": {
             "detection": {
                 "use_clustering": false
-            },
-            "geometry": {
-                "center_distance": 10.0,
-                "mark_diameter": 5.0
             }
-        },
-        "pattern_cols": 7,
-        "pattern_rows": 7,
-        "pattern_type": "symmetric_circles"
+        }
     },
     "pre_processing": {
         "mirror_x": false,

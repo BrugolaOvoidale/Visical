@@ -4,13 +4,20 @@
 #include <wx/sizer.h>
 #include <gui_elements/parameter/ParameterWidgetList.hpp>
 #include <gui_elements/parameter/ParameterWidget.hpp>
+#include <gui_elements/parameter/ParameterWidgetEvents.hpp>
 #include <parameter/ParameterInfo.hpp>
+#include "EvaluationPluginParametersFrameEvents.hpp"
 
 
 EvaluationPluginParametersFrame::EvaluationPluginParametersFrame(
     wxWindow* parent,
-    const wxString& title)
-    : wxFrame(parent, wxID_ANY, title)
+    wxWindowID id,
+    const wxString& title,
+    const wxPoint& pos,
+    const wxSize& size,
+    long style,
+    const wxString& name)
+    : wxFrame(parent, id, title, pos, size, style, name)
 {
     wxIcon icon;
     icon.LoadFile("resources/appIcon.ico", wxBITMAP_TYPE_ICO);
@@ -74,6 +81,8 @@ void EvaluationPluginParametersFrame::BuildUI()
 
     m_pluginParamsList = new ParameterWidgetList(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_SIMPLE);
     m_pluginParamsList->SetMinSize(FromDIP(wxSize(500, 200)));
+    m_pluginParamsList->Bind(GUI_SET_PARAM_VALUE, &EvaluationPluginParametersFrame::OnSetPluginParameter, this);
+    m_pluginParamsList->Bind(GUI_RESET_PARAM, &EvaluationPluginParametersFrame::OnResetPluginParameter, this);
 
     paramsBox->Add(m_pluginParamsList, 1, wxEXPAND | wxALL, 0);
 
@@ -87,6 +96,26 @@ void EvaluationPluginParametersFrame::BuildUI()
     SetMinSize(GetSize());
 
     SetSize(GetSize());
+}
+
+void EvaluationPluginParametersFrame::OnSetPluginParameter(ParameterChangedEvent& event)
+{
+    ParameterChangedEvent clone(event);
+    clone.SetEventType(GUI_SET_PLUGIN_PARAM_VALUE);
+    clone.SetString(GetName());
+
+    // Send it to parent
+    ProcessEvent(clone);         // sends to this and upwards
+}
+
+void EvaluationPluginParametersFrame::OnResetPluginParameter(ParameterEvent& event)
+{
+    ParameterEvent clone(event);
+    clone.SetEventType(GUI_RESET_PLUGIN_PARAM);
+    clone.SetString(GetName());
+
+    // Send it to parent
+    ProcessEvent(clone);         // sends to this and upwards
 }
 
 void EvaluationPluginParametersFrame::OnClose(wxCloseEvent& event)

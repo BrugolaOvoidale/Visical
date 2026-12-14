@@ -42,6 +42,20 @@ public:
     );
 
     /**
+     * @brief Displays a system dialog to open a file.
+     * @param message The title or prompt of the dialog.
+     * @param wildCard Filter string.
+     * @param defaultPath Initial directory to show.
+     * @return std::optional containing the full path if a file was selected,
+     * or std::nullopt if the user cancelled.
+     */
+    std::optional<wxArrayString> OpenFilesDialog(
+        const wxString& message,
+        const wxString& wildCard,
+        const wxString& defaultPath = wxEmptyString
+    );
+
+    /**
      * @brief Displays a system dialog to save a file.
      * @param message The title or prompt of the dialog.
      * @param wildCard Filter string.

@@ -3,13 +3,13 @@
 #include <parameter/numeric/ParameterNumeric.hpp>
 #include <parameter/enum/ParameterEnum.hpp>
 #include <parameter/bool/ParameterBool.hpp>
-#include "ArucoParametersRegistry.hpp"
+#include "ArucoFamilyParametersRegistry.hpp"
 #include "AprilTagParameters.hpp"
 
 
 /////////////////////////////////////////////////////////////
 
-const std::string AprilTagParametersRegistry::CATEGORY{ ArucoParametersRegistry::CATEGORY() + Parameter::CATEGORY_SEP + "april_tag" };
+const std::string AprilTagParametersRegistry::CATEGORY{ ArucoFamilyParametersRegistry::CATEGORY() + Parameter::CATEGORY_SEP + "april_tag" };
 
 const std::string AprilTagParametersRegistry::CATEGORY_GEOMETRY{ CATEGORY + Parameter::CATEGORY_SEP + "geometry" };
 

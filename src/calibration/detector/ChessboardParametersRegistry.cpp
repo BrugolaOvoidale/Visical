@@ -203,9 +203,9 @@ void ChessboardParametersRegistry::registerAllParameters()
 			AccessMode::READWRITE,
 			VisibilityLevel::ADVANCED,
 			ChessboardParameters::Refine::Defaults::epsilon,
-			0.0,
+			0.1,
 			1.0,
-			0.0001,
+			0.1,
 			"Epsilon accuracy",
 			std::nullopt,
 			"The desired accuracy or change in parameters at which the iterative sub-pixel refinement algorithm stops. Smaller values give more precise results but may require more iterations."
@@ -224,7 +224,7 @@ void ChessboardParametersRegistry::registerAllParameters()
 			ChessboardParameters::Refine::Defaults::windowWidth,
 			1,
 			51,
-			std::nullopt,
+			2,
 			"Search window width",
 			std::nullopt,
 			"Half of the side length of the search window for sub-pixel refinement. The actual window size is (2*width+1) x (2*height+1). Larger windows can handle more distortion but may be affected by nearby corners. Must be an odd number."
@@ -243,7 +243,7 @@ void ChessboardParametersRegistry::registerAllParameters()
 			ChessboardParameters::Refine::Defaults::windowHeight,
 			1,
 			51,
-			std::nullopt,
+			2,
 			"Search window height",
 			std::nullopt,
 			"Half of the side length of the search window for sub-pixel refinement. The actual window size is (2*width+1) x (2*height+1). Larger windows can handle more distortion but may be affected by nearby corners. Must be an odd number."

@@ -6,7 +6,7 @@
 
 
 // Forward declarations
-class Message;
+class IMessage;
 
 
 /**
@@ -16,10 +16,10 @@ class Message;
  * to a subscription. Only messages that pass all filters (i.e., the predicate returns true)
  * will be delivered to the callback. This class is thread-safe for both filter updates and evaluation.
  * 
- * @tparam MessageType Must be a class derived from Message.
+ * @tparam MessageType Must be a class derived from IMessage.
  */
 template<typename MessageType>
-    requires std::derived_from<MessageType, Message>
+    requires std::derived_from<MessageType, IMessage>
 class MessageSubscription
 {
 public:

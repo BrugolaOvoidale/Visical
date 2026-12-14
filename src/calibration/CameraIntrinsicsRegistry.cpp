@@ -120,7 +120,7 @@ void CameraIntrinsicsRegistry::registerAllParameters()
 	// Focal Length X
 	{
 		std::shared_ptr<ParameterDouble> aParam = ParameterDouble::create(
-			"focal_length_x",
+			"fx",
 			CATEGORY,
 			AccessMode::READWRITE,
 			VisibilityLevel::ADVANCED,
@@ -138,7 +138,7 @@ void CameraIntrinsicsRegistry::registerAllParameters()
 	// Focal Length Y
 	{
 		std::shared_ptr<ParameterDouble> aParam = ParameterDouble::create(
-			"focal_length_y",
+			"fy",
 			CATEGORY,
 			AccessMode::READWRITE,
 			VisibilityLevel::ADVANCED,
@@ -156,7 +156,7 @@ void CameraIntrinsicsRegistry::registerAllParameters()
 	// Principal Point X
 	{
 		std::shared_ptr<ParameterDouble> aParam = ParameterDouble::create(
-			"principal_point_x",
+			"cx",
 			CATEGORY,
 			AccessMode::READWRITE,
 			VisibilityLevel::ADVANCED,
@@ -174,7 +174,7 @@ void CameraIntrinsicsRegistry::registerAllParameters()
 	// Principal Point Y
 	{
 		std::shared_ptr<ParameterDouble> aParam = ParameterDouble::create(
-			"principal_point_y",
+			"cy",
 			CATEGORY,
 			AccessMode::READWRITE,
 			VisibilityLevel::ADVANCED,

@@ -14,7 +14,7 @@ TaskResultP<std::vector<ParameterOwner::DTO>> BaseUtility::loadModelParams(const
         {
             return {
                 std::nullopt,
-                { "Failed to open file: " + path, Log::Level::LVL_ERROR}
+                { "Failed to open file: " + path, Log::Level::ERR}
             };
         }
 
@@ -27,14 +27,14 @@ TaskResultP<std::vector<ParameterOwner::DTO>> BaseUtility::loadModelParams(const
     {
         return {
             std::nullopt,
-            { "JSON parse error in " + path + ": " + e.what(), Log::Level::LVL_ERROR}
+            { "JSON parse error in " + path + ": " + e.what(), Log::Level::ERR}
         };
     }
     catch (const std::exception& e)
     {
         return {
             std::nullopt,
-            { "Exception in " + path + ": " + e.what(), Log::Level::LVL_ERROR }
+            { "Exception in " + path + ": " + e.what(), Log::Level::ERR }
         };
     }
 
@@ -56,7 +56,7 @@ TaskResult BaseUtility::saveModelParams(
         {
             return {
                 false,
-                { "Failed to open file: " + path, Log::Level::LVL_ERROR}
+                { "Failed to open file: " + path, Log::Level::ERR}
             };
         }
 
@@ -66,7 +66,7 @@ TaskResult BaseUtility::saveModelParams(
         {
             return {
                 false,
-                { "Failed to write file: " + path, Log::Level::LVL_ERROR}
+                { "Failed to write file: " + path, Log::Level::ERR}
             };
         }
     }
@@ -74,14 +74,14 @@ TaskResult BaseUtility::saveModelParams(
     {
         return {
             false,
-            { "JSON parse error in " + path + ": " + e.what(), Log::Level::LVL_ERROR}
+            { "JSON parse error in " + path + ": " + e.what(), Log::Level::ERR}
         };
     }
     catch (const nlohmann::json::out_of_range& e)
     {
         return {
             false,
-            { "Missing required field in " + path + ": " + e.what(), Log::Level::LVL_ERROR}
+            { "Missing required field in " + path + ": " + e.what(), Log::Level::ERR}
         };
     }
 
@@ -105,6 +105,20 @@ std::variant<std::monostate, std::string, int, double, bool> BaseUtility::jsonTo
         return j.get<std::string>();
 
     return std::monostate{};  // null or unsupported types
+}
+
+nlohmann::json BaseUtility::variantToJson(const std::variant<std::monostate, std::string, int, double, bool>& variant)
+{
+    return std::visit([](const auto& v) -> nlohmann::json {
+        using T = std::decay_t<decltype(v)>;
+
+        if constexpr (std::is_same_v<T, std::monostate>) {
+            return nullptr;
+        }
+        else {
+            return v;
+        }
+        }, variant);
 }
 
 void BaseUtility::assignParamValue(

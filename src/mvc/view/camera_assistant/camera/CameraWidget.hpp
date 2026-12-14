@@ -114,16 +114,13 @@ public:
     const wxString& GetInterfaceType() const;
 
 private:
-    /** @brief Tracking definitions for custom child control IDs. */
-    enum DelaySelect {
-        ConnectBtn = wxID_HIGHEST + 1        ///< Explicit offset tracking to prevent overlapping collision domains.
-    };
-
     wxPanel* CreateHeader() override;
 
     void InitializeImpl() override;
 
     void SetDescriptionImpl() override;
+
+    void DoChangeColour(wxColour colour) override;
 
     void DoSetState();
 
@@ -152,11 +149,13 @@ private:
     // Events
     //-----------------------------------------------------------------------------
 
-    void OnSpecializedWidgetClick(wxMouseEvent& event) override;
+    void WidgetClickImpl(const wxMouseEvent& event) override;
 
     void OnCheckCamera(wxCommandEvent& event);
 
     void OnConnectDisconnectCamera(wxCommandEvent& event);
+
+    void OnClearCamera(wxCommandEvent& event);
 
     void OnChangeBehaviour(wxCommandEvent& event);
 
@@ -188,17 +187,14 @@ private:
     // Button trigger for manual diagnostic checks.
     wxBitmapButton* m_checkButton{ nullptr };
 
-    // Visual asset icon for "Connect" operation.
-    wxBitmap m_connectBitmap;
-
-    // Visual asset icon for "Disconnect" operation.
-    wxBitmap m_disconnectBitmap;
-
     // Tracks which icon state is actively rendering on button layout maps.
     bool m_isDisconnectBitmap{ false };
 
     // Context-sensitive functional connection toggle control.
     wxBitmapButton* m_connectButton{ nullptr };
+
+    // Clear button.
+    wxBitmapButton* m_clearButton{ nullptr };
 
     // Display component for interface classification tags.
     wxStaticText* m_interfaceType{ nullptr };

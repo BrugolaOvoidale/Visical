@@ -126,6 +126,9 @@ protected:
     // Implementation hook for custom logic during initialization
     virtual void InitializeImpl() = 0;
 
+    // Implementation hook to handle colour changes in derived UI.
+    virtual void DoChangeColour(wxColour colour);
+
     // Adds a window to the metadata layout.
     void AddMetadataItem(wxWindow* item);
 
@@ -155,7 +158,7 @@ protected:
 
     void OnWidgetClick(wxMouseEvent& event);
 
-    virtual void OnSpecializedWidgetClick(wxMouseEvent& event) = 0;
+    virtual void WidgetClickImpl(const wxMouseEvent& event) = 0;
 
     void OnToggleMetaPanel(wxCommandEvent&);
 
@@ -164,11 +167,7 @@ protected:
     void OnVetoMouseWheel(wxMouseEvent& event);
 
 private:
-    void DoSetSelected();
-
     void DoSetDescription();
-
-    void DoSetColour();
 
     void DoUpdateMetadata(const wxString& key);
 
@@ -208,9 +207,6 @@ private:
 
     // Main vertical sizer for the widget.
     wxBoxSizer* m_rootSizer;
-
-    // Container for individual metadata rows.
-    wxBoxSizer* m_metaItemsSizer;
 
     // Styled sizer for the metadata panel.
     wxStaticBoxSizer* m_metaSizer;

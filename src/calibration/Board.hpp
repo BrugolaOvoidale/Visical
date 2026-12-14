@@ -2,6 +2,8 @@
 #include <cv/CvImage.hpp>
 #include <cv/CvContour.hpp>
 #include "BoardPattern.hpp"
+#include "detector/PatternParameters.hpp"
+#include "Pose.hpp"
 
 
 /**
@@ -16,7 +18,7 @@ class Board
 {
 public:
     //-----------------------------------------------------------------------------
-    // Enums and support classes
+    // Enums
     //-----------------------------------------------------------------------------
 
     /**
@@ -28,35 +30,6 @@ public:
         POSE_NOT_SOLVED     ///< Board features found, but PnP solver failed.
     };
 
-    /**
-     * @brief Wrapper for the extrinsic parameters (Rotation and Translation).
-     */
-    struct Pose
-    {
-        Pose() = default;
-
-        /**
-         * @brief Construct pose from OpenCV vectors.
-         * @param rvec 3x1 Rotation vector (Rodrigues).
-         * @param tvec 3x1 Translation vector.
-         */
-        Pose(const cv::Mat& r, const cv::Mat& t) : rvec_(r), tvec_(t) {}
-
-
-        /** @brief Returns the Rotation matrix. */
-        const cv::Mat& rvec() const { return rvec_; }
-
-        /** @brief Returns the Translation matrix. */
-        const cv::Mat& tvec() const { return tvec_; }
-
-    private:
-        // Rotation vector (3x1)
-        const cv::Mat rvec_;
-
-        // Translation vector (3x1)
-        const cv::Mat tvec_;
-    };
-
 
     //-----------------------------------------------------------------------------
     // Constructor/Destructor
@@ -66,25 +39,23 @@ public:
      * @brief Full constructor for a successfully detected and solved board. Sets ErrorCode to NONE.
      * @param image The source image.
      * @param patternType The type of board.
-     * @param patternSize Number of inner corners (cols, rows).
+     * @param patternGeometry Geometry contraints of the board.
      * @param boardContour The boundary of the entire board.
      * @param marksContours Individual contours for each mark/corner.
      * @param imagePoints Detected 2D coordinates in pixels.
      * @param objectPoints Corresponding 3D coordinates in the board's local space.
-     * @param rvec Rotation vector.
-     * @param tvec Translation vector.
+     * @param pose The board pose.
      * @param axes2D Projected 2D points representing the XYZ coordinate axes.
      */
     Board(
         const CvImage& image,
 		BoardPattern patternType,
-        cv::Size patternSize,
+        const std::shared_ptr<PatternParameters::Geometry>& patternGeometry,
         CvContour boardContour,
         std::vector<CvContour> marksContours,
         std::vector<cv::Point2f> imagePoints,
         std::vector<cv::Point3f> objectPoints,
-        const cv::Mat& rvec,
-        const cv::Mat& tvec,
+        Pose pose,
         std::vector<cv::Point2f> axes2D
     );
 
@@ -99,20 +70,20 @@ public:
      * @brief Factory for when no board features are not found.
      * @param image The source image.
      * @param patternType The type of board.
-     * @param patternSize Number of inner corners (cols, rows).
+     * @param patternGeometry Geometry contraints of the board.
      * @return A Board object with ErrorCode::NOT_DETECTED.
      */
     static Board notDetected(
         const CvImage& image,
         BoardPattern patternType,
-        cv::Size patternSize
+        const std::shared_ptr<PatternParameters::Geometry>& patternGeometry
     );
 
     /**
      * @brief Factory for when no board features are found, but pose estimation failed.
      * @param image The source image.
      * @param patternType The type of board.
-     * @param patternSize Number of inner corners (cols, rows).
+     * @param patternGeometry Geometry contraints of the board.
      * @param boardContour The boundary of the entire board.
      * @param marksContours Individual contours for each mark/corner.
      * @param imagePoints Detected 2D coordinates in pixels.
@@ -122,7 +93,7 @@ public:
     static Board poseNotSolved(
         const CvImage& image,
         BoardPattern patternType,
-        cv::Size patternSize,
+        const std::shared_ptr<PatternParameters::Geometry>& patternGeometry,
         CvContour boardContour,
         std::vector<cv::Point2f> imagePoints,
         std::vector<cv::Point3f> objectPoints
@@ -133,14 +104,19 @@ public:
     // Class operators
     //-----------------------------------------------------------------------------
     
+    /** @brief Gets the image object of the board. */
     const CvImage& image() const;
 
+    /** @brief Gets board pattern type. */
     BoardPattern patternType() const;
 
-    cv::Size patternSize() const;
+    /** @brief Gets board geometry. */
+    const std::shared_ptr<PatternParameters::Geometry>& patternGeometry() const;
 
+    /** @brief Gets detected board contour. */
     const CvContour& boardContour() const;
 
+    /** @brief Gets detected mrks contour. */
     const std::vector<CvContour>& marksContours() const;
 
     /** @brief Gets the 2D pixel coordinates of the detected features. */
@@ -173,7 +149,7 @@ private:
 
 	BoardPattern patternType_;
 
-	cv::Size patternSize_;
+    std::shared_ptr<PatternParameters::Geometry> patternGeometry_;
 
     CvContour boardContour_;
 

@@ -11,7 +11,6 @@ public:
 	static const std::string& CATEGORY();
 	static const std::string& CATEGORY_GEOMETRY();
 	static const std::string& CATEGORY_DETECTION();
-	static const std::string& CATEGORY_REFINE();
 
 	ArucoParametersRegistry();
 

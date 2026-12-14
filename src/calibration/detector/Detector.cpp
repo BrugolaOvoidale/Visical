@@ -4,6 +4,7 @@
 #include <cv/CvImage.hpp>
 #include "ChessboardParameters.hpp"
 #include "CircleboardParameters.hpp"
+#include "ArucoParameters.hpp"
 #include "CharucoParameters.hpp"
 #include "AprilTagParameters.hpp"
 #include "../CameraIntrinsics.hpp"
@@ -12,71 +13,139 @@
 
 Detector::Detector(
     CameraIntrinsics camIntrinsics,
-    ChessboardParameters detParams)
-	: camIntrinsics_(std::move(camIntrinsics)),
-    detectionParams_(std::make_shared<ChessboardParameters>(std::move(detParams)))
+    const PatternParameters& detParams)
+	: camIntrinsics_(std::move(camIntrinsics))
 {
+    setDetectionParameters(detParams);
 }
 
 Detector::Detector(
     CameraIntrinsics camIntrinsics,
-    CircleboardParameters detParams)
-	: camIntrinsics_(std::move(camIntrinsics)),
-    detectionParams_(std::make_shared<CircleboardParameters>(std::move(detParams)))
+    PatternParameters&& detParams)
+	: camIntrinsics_(std::move(camIntrinsics))
 {
-}
-
-Detector::Detector(
-    CameraIntrinsics camIntrinsics,
-    CharucoParameters detParams)
-	: camIntrinsics_(std::move(camIntrinsics)),
-    detectionParams_(std::make_shared<CharucoParameters>(std::move(detParams)))
-{
-}
-
-Detector::Detector(
-    CameraIntrinsics camIntrinsics,
-    AprilTagParameters detParams)
-	: camIntrinsics_(std::move(camIntrinsics)),
-    detectionParams_(std::make_shared<AprilTagParameters>(std::move(detParams)))
-{
+    setDetectionParameters(std::move(detParams));
 }
 
 //////////////////////////////////////////////////////
+
+float Detector::computeBoardMargin(const PatternParameters::Geometry& patternParameters)
+{
+    if (const auto* chessGeometry = dynamic_cast<const ChessboardParameters::Geometry*>(&patternParameters))
+    {
+        return chessGeometry->squareSize * 1.5f;
+    }
+    else if (const auto* circleGeometry = dynamic_cast<const CircleboardParameters::Geometry*>(&patternParameters))
+    {
+        const float halfCenterDistance = circleGeometry->centerDistance * 0.5f;
+        const float radius = circleGeometry->markDiameter * 0.5f;
+
+        return halfCenterDistance + radius * 0.5f;
+    }
+    else if (const auto* arucoGeometry = dynamic_cast<const ArucoParameters::Geometry*>(&patternParameters))
+    {
+        return arucoGeometry->markerLength * /*1.5f*/0.15f;
+    }
+    else if (const auto* charucoGeometry = dynamic_cast<const CharucoParameters::Geometry*>(&patternParameters))
+    {
+        return charucoGeometry->charuco.getSquareLength() * 1.5f;
+    }
+    else if (const auto* aprilGeometry = dynamic_cast<const AprilTagParameters::Geometry*>(&patternParameters))
+    {
+        return aprilGeometry->aprilTag.getMarkerLength() * 1.5f;
+    }
+
+    throw std::invalid_argument("Unsupported pattern");
+}
 
 void Detector::setCameraIntrinsics(CameraIntrinsics camIntrinsics)
 {
     camIntrinsics_ = std::move(camIntrinsics);
 }
 
-void Detector::setDetectionParameters(ChessboardParameters detParams)
+const CameraIntrinsics& Detector::getCameraIntrinsics()
 {
-    detectionParams_ = std::make_shared<ChessboardParameters>(std::move(detParams));
+    return camIntrinsics_;
 }
 
-void Detector::setDetectionParameters(CircleboardParameters detParams)
+void Detector::setDetectionParameters(const PatternParameters& detParams)
 {
-    detectionParams_ = std::make_shared<CircleboardParameters>(std::move(detParams));
+    switch (detParams.patternType())
+    {
+        case BoardPattern::CHESSBOARD:
+            detectionParams_ = std::make_shared<ChessboardParameters>(static_cast<const ChessboardParameters&>(detParams));
+
+            break;
+
+        case BoardPattern::SYMMETRIC_CIRCLES:
+        case BoardPattern::ASYMMETRIC_CIRCLES:
+            detectionParams_ = std::make_shared<CircleboardParameters>(static_cast<const CircleboardParameters&>(detParams));
+
+            break;
+
+        case BoardPattern::ARUCO:
+            detectionParams_ = std::make_shared<ArucoParameters>(static_cast<const ArucoParameters&>(detParams));
+
+            break;
+
+        case BoardPattern::CHARUCO:
+            detectionParams_ = std::make_shared<CharucoParameters>(static_cast<const CharucoParameters&>(detParams));
+
+            break;
+
+        case BoardPattern::APRIL_TAG:
+            detectionParams_ = std::make_shared<AprilTagParameters>(static_cast<const AprilTagParameters&>(detParams));
+
+            break;
+
+        default:
+            throw std::invalid_argument("Board pattern not supported");
+    }
 }
 
-void Detector::setDetectionParameters(CharucoParameters detParams)
+void Detector::setDetectionParameters(PatternParameters&& detParams)
 {
-    detectionParams_ = std::make_shared<CharucoParameters>(std::move(detParams));
+    switch (detParams.patternType())
+    {
+        case BoardPattern::CHESSBOARD:
+            detectionParams_ = std::make_shared<ChessboardParameters>(std::move(static_cast<ChessboardParameters&>(detParams)));
+
+            break;
+
+        case BoardPattern::SYMMETRIC_CIRCLES:
+        case BoardPattern::ASYMMETRIC_CIRCLES:
+            detectionParams_ = std::make_shared<CircleboardParameters>(std::move(static_cast<CircleboardParameters&>(detParams)));
+
+            break;
+
+        case BoardPattern::ARUCO:
+            detectionParams_ = std::make_shared<ArucoParameters>(std::move(static_cast<ArucoParameters&>(detParams)));
+
+            break;
+
+        case BoardPattern::CHARUCO:
+            detectionParams_ = std::make_shared<CharucoParameters>(std::move(static_cast<CharucoParameters&>(detParams)));
+
+            break;
+
+        case BoardPattern::APRIL_TAG:
+            detectionParams_ = std::make_shared<AprilTagParameters>(std::move(static_cast<AprilTagParameters&>(detParams)));
+
+            break;
+
+        default:
+            throw std::invalid_argument("Board pattern not supported");
+    }
 }
 
-void Detector::setDetectionParameters(AprilTagParameters detParams)
-{
-    detectionParams_ = std::make_shared<AprilTagParameters>(std::move(detParams));
-}
-
-std::shared_ptr<Board> Detector::findBoard(const CvImage& iconicImage)
+Board Detector::detect(const CvImage& iconicImage)
 {
     const BoardPattern patternType = detectionParams_->patternType();
 
     if (patternType == BoardPattern::CHESSBOARD || patternType == BoardPattern::SYMMETRIC_CIRCLES || patternType == BoardPattern::ASYMMETRIC_CIRCLES)
         return findCommonTypesBoard(iconicImage);
 
-    if (patternType == BoardPattern::CHARUCO || patternType == BoardPattern::APRIL_TAG)
+    if (patternType == BoardPattern::ARUCO || patternType == BoardPattern::CHARUCO || patternType == BoardPattern::APRIL_TAG)
         return findArucoBasedBoard(iconicImage);
 
     throw std::runtime_error("Board pattern not supported");
@@ -84,11 +153,17 @@ std::shared_ptr<Board> Detector::findBoard(const CvImage& iconicImage)
 
 //////////////////////////////////////////////////////////////
 
-std::shared_ptr<Board> Detector::findCommonTypesBoard(const CvImage& iconicImage)
+Board Detector::findCommonTypesBoard(const CvImage& iconicImage)
 {
-    cv::Mat mat = iconicImage.toGray().mat();
+    cv::Mat mat;
+
+    if (iconicImage.channels() != 1)
+        mat = iconicImage.toGray().mat();
+    else
+        mat = iconicImage.mat();
 
     const BoardPattern patternType = detectionParams_->patternType();
+    std::shared_ptr<PatternParameters::Geometry> patternGeometry;
     Detector::FindBoardResult findResult;
 
     // Detect calibration pattern
@@ -96,12 +171,18 @@ std::shared_ptr<Board> Detector::findCommonTypesBoard(const CvImage& iconicImage
     {
         case BoardPattern::CHESSBOARD:
             findResult = findChessboard(mat);
+            patternGeometry = std::make_shared<ChessboardParameters::Geometry>(
+                std::static_pointer_cast<ChessboardParameters>(detectionParams_)->geometry
+            );
 
             break;
 
         case BoardPattern::SYMMETRIC_CIRCLES:
         case BoardPattern::ASYMMETRIC_CIRCLES:
             findResult = findCircleboard(mat);
+            patternGeometry = std::make_shared<CircleboardParameters::Geometry>(
+                std::static_pointer_cast<CircleboardParameters>(detectionParams_)->geometry
+            );
 
             break;
 
@@ -111,13 +192,11 @@ std::shared_ptr<Board> Detector::findCommonTypesBoard(const CvImage& iconicImage
 
     if (!findResult.found)
     {
-        return std::make_shared<Board>(
-            Board::notDetected(
+        return Board::notDetected(
                 iconicImage,
                 patternType,
-                detectionParams_->getGeometry().patternSize()
-            )
-        );
+                patternGeometry
+            );
     }
 
 
@@ -127,6 +206,8 @@ std::shared_ptr<Board> Detector::findCommonTypesBoard(const CvImage& iconicImage
     {
         case BoardPattern::CHESSBOARD:
             objectPoints = generateChessboardObjectPoints();
+
+            break;
 
         case BoardPattern::SYMMETRIC_CIRCLES:
         case BoardPattern::ASYMMETRIC_CIRCLES:
@@ -139,40 +220,34 @@ std::shared_ptr<Board> Detector::findCommonTypesBoard(const CvImage& iconicImage
     CvContour boardContour = generateBoardContour(findResult.corners, objectPoints);
 
     // Solve PnP to get pose (rotation and translation vectors)
-    cv::Mat rvec, tvec;
-    bool pnpSuccess = false;
-    try
-    {
-        pnpSuccess = cv::solvePnP(
+    Pose pose;
+    cv::Vec3d rvec;
+
+    bool pnpSuccess = cv::solvePnP(
             objectPoints,
             findResult.corners,
             camIntrinsics_.cameraMatrix(),
             camIntrinsics_.distortionModel().coeffs(),
             rvec,
-            tvec,
+            pose.t,
             false,
             cv::SOLVEPNP_ITERATIVE
         );
-    }
-    catch (const cv::Exception& ex)
-    {
-        const std::string& err = ex.what();
-        pnpSuccess = false;
-    }
 
     if (!pnpSuccess)
     {
-        return std::make_shared<Board>(
-            Board::poseNotSolved(
-                iconicImage,
-                patternType,
-                detectionParams_->getGeometry().patternSize(),
-                std::move(boardContour),
-                std::move(findResult.corners),
-                std::move(objectPoints)
-            )
+        return Board::poseNotSolved(
+            iconicImage,
+            patternType,
+            patternGeometry,
+            std::move(boardContour),
+            std::move(findResult.corners),
+            std::move(objectPoints)
         );
     }
+    
+    cv::Rodrigues(rvec, pose.R);   // rotation vector -> 3x3 matrix
+
 
     std::vector<CvContour> marksContours;
     switch (patternType)
@@ -183,66 +258,70 @@ std::shared_ptr<Board> Detector::findCommonTypesBoard(const CvImage& iconicImage
 
         case BoardPattern::SYMMETRIC_CIRCLES:
         case BoardPattern::ASYMMETRIC_CIRCLES:
-            marksContours = generateCirclesMarksContour(findResult.corners, objectPoints, rvec, tvec);
+            marksContours = generateCirclesMarksContour(findResult.corners, objectPoints, pose);
             break;
 
         default:
             break;
     }
 
-    std::vector<cv::Point2f> axes2D = generateAxes2D(objectPoints, rvec, tvec);
+    std::vector<cv::Point2f> axes2D = generateAxes2D(objectPoints, pose);
 
-    return std::make_shared<Board>(
-        Board(
+    return Board(
             iconicImage,
             detectionParams_->patternType(),
-            detectionParams_->getGeometry().patternSize(),
+            patternGeometry,
             std::move(boardContour),
             std::move(marksContours),
             std::move(findResult.corners),
             std::move(objectPoints),
-            std::move(rvec),
-            std::move(tvec),
+            std::move(pose),
             std::move(axes2D)
-        )
-    );
+        );
 }
 
-std::shared_ptr<Board> Detector::findArucoBasedBoard(const CvImage& iconicImage)
+Board Detector::findArucoBasedBoard(const CvImage& iconicImage)
 {
-    cv::Mat mat = iconicImage.toGray().mat();
-    const BoardPattern patternType = detectionParams_->patternType();
+    cv::Mat mat;
 
-    cv::Size patternSize;
-    cv::aruco::Board* arucoBoard{ nullptr };
+    if (iconicImage.channels() != 1)
+        mat = iconicImage.toGray().mat();
+    else
+        mat = iconicImage.mat();
+
+    const BoardPattern patternType = detectionParams_->patternType();
+    std::shared_ptr<PatternParameters::Geometry> patternGeometry;
 
     FindArucoResult findResult;
 
     switch (patternType)
     {
+        case BoardPattern::ARUCO:
+            findResult = findArucoBoard(mat);
+
+            patternGeometry = std::make_shared<ArucoParameters::Geometry>(
+                std::static_pointer_cast<ArucoParameters>(detectionParams_)->geometry
+            );
+
+            break;
+
         case BoardPattern::CHARUCO:
-        {
             findResult = findCharucoBoard(mat);
 
-            auto p = std::static_pointer_cast<CharucoParameters>(detectionParams_);
-
-            patternSize = p->geometry.patternSize();
-            arucoBoard = &p->geometry.charuco;
+            patternGeometry = std::make_shared<CharucoParameters::Geometry>(
+                std::static_pointer_cast<CharucoParameters>(detectionParams_)->geometry
+            );
 
             break;
-        }
 
         case BoardPattern::APRIL_TAG:
-        {
             findResult = findAprilTagBoard(mat);
 
-            auto p = std::static_pointer_cast<AprilTagParameters>(detectionParams_);
-
-            patternSize = p->geometry.patternSize();
-            arucoBoard = &p->geometry.aprilTag;
+            patternGeometry = std::make_shared<AprilTagParameters::Geometry>(
+                std::static_pointer_cast<AprilTagParameters>(detectionParams_)->geometry
+            );
 
             break;
-        }
 
         default:
             break;
@@ -250,11 +329,11 @@ std::shared_ptr<Board> Detector::findArucoBasedBoard(const CvImage& iconicImage)
 
     if (!findResult.found)
     {
-        return std::make_shared<Board>(Board::notDetected(
+        return Board::notDetected(
             iconicImage,
             patternType,
-            patternSize
-        ));
+            patternGeometry
+        );
     }
 
     std::vector<cv::Point3f> objectPoints;
@@ -262,43 +341,84 @@ std::shared_ptr<Board> Detector::findArucoBasedBoard(const CvImage& iconicImage)
 
     switch (patternType)
     {
-    case BoardPattern::CHARUCO:
-        arucoBoard->matchImagePoints(
-            findResult.corners,
-            findResult.arucoIds,
-            objectPoints,
-            imgPoints
-        );
+        case BoardPattern::ARUCO:
+        {
+            auto p = std::static_pointer_cast<ArucoParameters>(detectionParams_);
+            const float L = p->geometry.markerLength;
 
-        break;
+            std::vector<std::vector<cv::Point3f>> boardObjectPoints{
+                1,
+                {
+                    {-L / 2,  L / 2, 0},
+                    { L / 2,  L / 2, 0},
+                    { L / 2, -L / 2, 0},
+                    {-L / 2, -L / 2, 0}
+                }
+            };
 
-    case BoardPattern::APRIL_TAG:
-        arucoBoard->matchImagePoints(
-            findResult.markerCorners,
-            findResult.markerIds,
-            objectPoints,
-            imgPoints
-        );
 
-        break;
+            cv::aruco::Board arucoBoard(
+                boardObjectPoints,
+                p->geometry.dictionary,
+                findResult.markerIds
+            );
 
-    default:
-        break;
+            arucoBoard.matchImagePoints(
+                findResult.markerCorners,
+                findResult.markerIds,
+                objectPoints,
+                imgPoints
+            );
+
+            break;
+        }
+
+        case BoardPattern::CHARUCO:
+        {
+            auto p = std::static_pointer_cast<CharucoParameters>(detectionParams_);
+
+            p->geometry.charuco.matchImagePoints(
+                findResult.corners,
+                findResult.arucoIds,
+                objectPoints,
+                imgPoints
+            );
+
+            break;
+        }
+
+        case BoardPattern::APRIL_TAG:
+        {
+            auto p = std::static_pointer_cast<AprilTagParameters>(detectionParams_);
+
+            p->geometry.aprilTag.matchImagePoints(
+                findResult.markerCorners,
+                findResult.markerIds,
+                objectPoints,
+                imgPoints
+            );
+
+            break;
+        }
+
+        default:
+            break;
     }
    
     if (imgPoints.size() < 4)
     {
-        return std::make_shared<Board>(Board::notDetected(
+        return Board::notDetected(
             iconicImage,
             patternType,
-            patternSize
-        ));
+            patternGeometry
+        );
     }
 
     CvContour boardContour = generateBoardContour(imgPoints, objectPoints);
 
     // Solve PnP to get pose (rotation and translation vectors)
-    cv::Mat rvec, tvec;
+    Pose pose;
+    cv::Vec3d rvec;
 
     bool pnpSuccess = cv::solvePnP(
             objectPoints,
@@ -306,41 +426,42 @@ std::shared_ptr<Board> Detector::findArucoBasedBoard(const CvImage& iconicImage)
             camIntrinsics_.cameraMatrix(),
             camIntrinsics_.distortionModel().coeffs(),
             rvec,
-            tvec,
+            pose.t,
             false,
             cv::SOLVEPNP_ITERATIVE
         );
 
     if (!pnpSuccess)
     {
-        return std::make_shared<Board>(Board::poseNotSolved(
+        return Board::poseNotSolved(
             iconicImage,
             patternType,
-            patternSize,
+            patternGeometry,
             std::move(boardContour),
             std::move(imgPoints),
             std::move(objectPoints)
-        ));
+        );
     }
+
+    cv::Rodrigues(rvec, pose.R);   // rotation vector -> 3x3 matrix
 
     // Marks contours: project the four corners of each detected ArUco marker square.
     std::vector<CvContour> marksContours = generateQuadMarksContour(findResult.markerCorners);
 
 
-    std::vector<cv::Point2f> axes2D = generateAxes2D(objectPoints, rvec, tvec);
+    std::vector<cv::Point2f> axes2D = generateAxes2D(objectPoints, pose);
 
-    return std::make_shared<Board>(Board(
+    return Board(
         iconicImage,
         patternType,
-        patternSize,
+        patternGeometry,
         std::move(boardContour),
         std::move(marksContours),
         std::move(imgPoints),
         std::move(objectPoints),
-        std::move(rvec),
-        std::move(tvec),
+        std::move(pose),
         std::move(axes2D)
-    ));
+    );
 }
 
 Detector::FindBoardResult Detector::findChessboard(const cv::Mat& input) const
@@ -399,17 +520,16 @@ Detector::FindBoardResult Detector::findChessboard(const cv::Mat& input) const
             break;
         }
 
-        cv::TermCriteria criteria(
-            termCriteria,
-            p->refine.maxCount,
-            p->refine.epsilon
-        );
         cv::cornerSubPix(
             input,
             result.corners,
             p->refine.winSize,
             p->refine.zeroZone,
-            criteria
+            {
+                termCriteria,
+                p->refine.maxCount,
+                p->refine.epsilon
+            }
         );
     }
 
@@ -422,9 +542,9 @@ Detector::FindBoardResult Detector::findCircleboard(const cv::Mat& input) const
 
     int flags = 0;
 
-    if (detectionParams_->patternType() == BoardPattern::SYMMETRIC_CIRCLES)    flags |= cv::CALIB_CB_SYMMETRIC_GRID;
-    else                                                    flags |= cv::CALIB_CB_ASYMMETRIC_GRID;
-    if (p->detection.useClustering)                         flags |= cv::CALIB_CB_CLUSTERING;
+    if (detectionParams_->patternType() == BoardPattern::SYMMETRIC_CIRCLES)     flags |= cv::CALIB_CB_SYMMETRIC_GRID;
+    else                                                                        flags |= cv::CALIB_CB_ASYMMETRIC_GRID;
+    if (p->detection.useClustering)                                             flags |= cv::CALIB_CB_CLUSTERING;
 
     Detector::FindBoardResult result;
 
@@ -436,6 +556,41 @@ Detector::FindBoardResult Detector::findCircleboard(const cv::Mat& input) const
     );
 
 	return result;
+}
+
+Detector::FindArucoResult Detector::findArucoBoard(const cv::Mat& input) const
+{
+    auto p = std::static_pointer_cast<ArucoParameters>(detectionParams_);
+
+    Detector::FindArucoResult result;
+
+    cv::aruco::ArucoDetector arucoDetector(
+        p->geometry.dictionary,
+        p->detection.arucoDetector,
+        p->refine.arucoRefine
+    );
+
+    std::vector<std::vector<cv::Point2f>> rejectedCorners;
+
+    arucoDetector.detectMarkers(
+        input,
+        result.markerCorners,
+        result.markerIds,
+        rejectedCorners
+    );
+
+    result.found = std::find(result.markerIds.begin(), result.markerIds.end(), 0) != result.markerIds.end();
+
+    if (result.found)
+    {
+        result.corners = { result.markerCorners.at(0) };
+
+        result.markerCorners = { result.markerCorners.at(0) };
+
+        result.markerIds = { result.markerIds.at(0) };
+    }
+
+    return result;
 }
 
 Detector::FindArucoResult Detector::findCharucoBoard(const cv::Mat& input) const
@@ -471,7 +626,7 @@ Detector::FindArucoResult Detector::findAprilTagBoard(const cv::Mat& input) cons
     Detector::FindArucoResult result;
 
     cv::aruco::ArucoDetector aprilTagDetector(
-        cv::aruco::getPredefinedDictionary(p->geometry.dictionary()),
+        p->geometry.aprilTag.getDictionary(),
         p->detection.arucoDetector,
         p->refine.arucoRefine
     );
@@ -580,57 +735,6 @@ std::vector<cv::Point3f> Detector::generateCirclesObjectPoints() const
     return objectPoints;
 }
 
-std::vector<cv::Point3f> Detector::generateAprilTagObjectPoints(
-    const std::vector<int>& tagIds,
-    const std::shared_ptr<AprilTagParameters>& p) const
-{
-    const std::vector<std::vector<cv::Point3f>>& allObjPoints = p->geometry.aprilTag.getObjPoints();
-    // allObjPoints[i] holds the 4 corners of the i-th marker in board space,
-    // indexed by marker index.
-
-    std::vector<cv::Point3f> objectPoints;
-    objectPoints.reserve(tagIds.size() * 4);
-    for (int id : tagIds)
-    {
-        if (id >= 0 && id < static_cast<int>(allObjPoints.size()))
-        {
-            for (const auto& pt : allObjPoints[id])
-                objectPoints.push_back(pt);
-        }
-    }
-
-    return objectPoints;
-}
-
-float Detector::computeBoardMarginWorld() const
-{
-    switch (detectionParams_->patternType())
-    {
-    case BoardPattern::CHESSBOARD:
-        return std::static_pointer_cast<ChessboardParameters>(detectionParams_)->geometry.squareSize * 1.5f;
-
-    case BoardPattern::SYMMETRIC_CIRCLES:
-    case BoardPattern::ASYMMETRIC_CIRCLES:
-    {
-        auto p = std::static_pointer_cast<CircleboardParameters>(detectionParams_);
-
-        const float halfCenterDistance = p->geometry.centerDistance * 0.5f;
-        const float radius = p->geometry.markDiameter * 0.5f;
-
-        return halfCenterDistance + radius * 0.5f;
-    }
-
-    case BoardPattern::CHARUCO:
-        return std::static_pointer_cast<CharucoParameters>(detectionParams_)->geometry.charuco.getSquareLength() * 1.5f;
-
-    case BoardPattern::APRIL_TAG:
-        return std::static_pointer_cast<AprilTagParameters>(detectionParams_)->geometry.aprilTag.getMarkerLength() * 1.5f;
-
-    default:
-        throw std::runtime_error("Unsupported pattern");
-    }
-}
-
 CvContour Detector::generateBoardContour(
     const std::vector<cv::Point2f>& imagePoints,
     const std::vector<cv::Point3f>& worldPoints) const
@@ -665,7 +769,7 @@ CvContour Detector::generateBoardContour(
     }
 
     // 4. Add the "half feature-size"
-    const float marginWorld = computeBoardMarginWorld();
+    const float marginWorld = computeBoardMargin(detectionParams_->getGeometry());
 
     minX -= marginWorld;  maxX += marginWorld;
     minY -= marginWorld;  maxY += marginWorld;
@@ -719,8 +823,7 @@ std::vector<CvContour> Detector::generateChessboardMarksContour(const std::vecto
 std::vector<CvContour> Detector::generateCirclesMarksContour(
     const std::vector<cv::Point2f>& centers,
     const std::vector<cv::Point3f>& objectPoints,
-    const cv::Mat& rvec,
-    const cv::Mat& tvec) const
+    const Pose& pose) const
 {
     if (centers.size() != objectPoints.size())
         throw std::runtime_error("Mismatch between detected centers and object points");
@@ -730,11 +833,11 @@ std::vector<CvContour> Detector::generateCirclesMarksContour(
     std::vector<CvContour> marksContours;
 
     const float realRadius = p->geometry.markDiameter * 0.5f;  // Real-world radius (e.g., in mm)
-    const int segments = 16;  // Number of points for polygon approximation
+    static constexpr int segments = 16;  // Number of points for polygon approximation
     static constexpr float CV_PIf = static_cast<float>(CV_PI);
 
-    cv::Mat cameraMatrix = camIntrinsics_.cameraMatrix();
-    cv::Mat distCoeffs = camIntrinsics_.distortionModel().coeffs();
+    cv::Matx33d cameraMatrix = camIntrinsics_.cameraMatrix();
+    std::vector<double> distCoeffs = camIntrinsics_.distortionModel().coeffs();
 
     for (size_t i = 0; i < objectPoints.size(); ++i)
     {
@@ -743,7 +846,7 @@ std::vector<CvContour> Detector::generateCirclesMarksContour(
         // Project just the 3D center to find the perspective-induced offset
         std::vector<cv::Point3f> centerVec = { center3D };
         std::vector<cv::Point2f> projectedCenter;
-        cv::projectPoints(centerVec, rvec, tvec, cameraMatrix, distCoeffs, projectedCenter);
+        cv::projectPoints(centerVec, pose.rvec(), pose.t, cameraMatrix, distCoeffs, projectedCenter);
 
         // Offset between projected 3D center and actual detected centroid
         cv::Point2f offset = centers[i] - projectedCenter[0];
@@ -761,7 +864,7 @@ std::vector<CvContour> Detector::generateCirclesMarksContour(
         }
 
         std::vector<cv::Point2f> projectedPoints;
-        cv::projectPoints(circlePoints3D, rvec, tvec, cameraMatrix, distCoeffs, projectedPoints);
+        cv::projectPoints(circlePoints3D, pose.rvec(), pose.t, cameraMatrix, distCoeffs, projectedPoints);
 
         // Apply the offset to re-center the contour on the detected centroid
         for (auto& pt : projectedPoints)
@@ -786,8 +889,7 @@ std::vector<CvContour> Detector::generateQuadMarksContour(const std::vector<std:
 
 std::vector<cv::Point2f> Detector::generateAxes2D(
     const std::vector<cv::Point3f>& objectPoints,
-    const cv::Mat& rvec,
-    const cv::Mat& tvec)
+    const Pose& pose)
 {
     if (objectPoints.empty())
         throw std::runtime_error("objectPoints is empty");
@@ -821,7 +923,7 @@ std::vector<cv::Point2f> Detector::generateAxes2D(
     std::vector<cv::Point2f> axes2D;
     cv::projectPoints(
         axesPoints3D,
-        rvec, tvec,
+        pose.rvec(), pose.t,
         camIntrinsics_.cameraMatrix(),
         camIntrinsics_.distortionModel().coeffs(),
         axes2D

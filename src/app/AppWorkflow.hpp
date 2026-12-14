@@ -5,12 +5,13 @@
 
 
 // Forward declarations
-class wxSingleInstanceChecker;
 class Message;
 class LoggerView;
-class BaseControllerLogger;
+class AppView;
+class ControllerLogger;
 class CalibrationWorkflow;
 class CameraAssistantController;
+class wxSingleInstanceChecker;
 
 
 /**
@@ -30,14 +31,9 @@ public:
 
 	AppWorkflow() = default;
 
-	~AppWorkflow();
+	~AppWorkflow() = default;
 
 private:
-	void bindCamAssistantMessages();
-
-	void bindDetCalibMessages();
-
-
 	//-----------------------------------------------------------------------------
 	// WxWidgets events
 	//-----------------------------------------------------------------------------
@@ -45,42 +41,31 @@ private:
 	bool Init();
 	bool OnInit();
 
-
-	//-----------------------------------------------------------------------------
-	// Controllers messages
-	//-----------------------------------------------------------------------------
-
-	// CameraAssistantController
-
-	// Camera connected.
-	void cameraConnected(const Message& message);
-	void onCameraConnected(const Message& message);
-
-	// Camera disconnected.
-	void cameraDisconnected(const Message& message);
-	void onCameraDisconnected(const Message& message);
-
-
-	// CalibrationWorkflowController
+	// Request sync rig with camera assistant.
+	void SyncRig();
+	void OnSyncRig(const wxCommandEvent& message);
 
 	// Request open camera assistant frame.
-	void openCameraAssistant();
-	void onOpenCameraAssistant(const Message& message);
+	void OpenCameraAssistant();
+	void OnOpenCameraAssistant(const wxCommandEvent& message);
 
 	// Request open debug logs frame.
-	void openDebugLogs();
-	void onOpenDebugLogs(const Message& message);
+	void OpenDebugLogs();
+	void OnOpenDebugLogs(const wxCommandEvent& message);
 
 	// Request close app.
-	void closeApp();
-	void onCloseApp(const Message& message);
+	void CloseApp();
+	void OnCloseApp(const wxCommandEvent& message);
 
 private:
 	// Raw pointer to the UI logger view.
 	LoggerView* loggerView_;
 
 	// Shared logging controller instance.
-	std::shared_ptr<BaseControllerLogger> logger_;
+	std::shared_ptr<ControllerLogger> logger_;
+
+	//
+	AppView* view_;
 
 	// Lifecycle container for calibration sequences.
 	std::unique_ptr<CalibrationWorkflow> calibWorkflow_;
@@ -89,5 +74,5 @@ private:
 	std::unique_ptr<CameraAssistantController> cameraAssistantController_;
 
 	// Tool to detect and prevent duplicate application instances.
-	wxSingleInstanceChecker* m_singleInstanceChecker{ nullptr };
+	std::unique_ptr<wxSingleInstanceChecker> m_singleInstanceChecker;
 };

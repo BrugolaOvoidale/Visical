@@ -85,17 +85,19 @@ void Thread::workerThreadLoop()
 
             task = std::move(taskQueue_.front());
             taskQueue_.pop_front();
+         
+            doingTask_.store(true);
         }
 
         try
         {
-            doingTask_.store(true);
             task();
         }
         catch (...)
         {
             // log
         }
+
         doingTask_.store(false);
     }
 }

@@ -1,17 +1,25 @@
 {
     "calibration": {
-        "fix_k1": false,
-        "fix_k2": false,
-        "fix_k3": false,
-        "fix_k4": false,
-        "fix_k5": false,
-        "fix_k6": false,
-        "fix_s1s2s3s4": false,
-        "fix_tauxtauy": false,
         "focal_length_mode": "optimize_both",
         "principal_point_mode": "optimize",
+        "rational": {
+            "fix_k4": false,
+            "fix_k5": false,
+            "fix_k6": false
+        },
         "solver_type": "svd",
+        "standard": {
+            "fix_k1": false,
+            "fix_k2": false,
+            "fix_k3": false
+        },
         "tangential_distortion_mode": "optimize",
+        "thin_prism": {
+            "fix_s1s2s3s4": false
+        },
+        "tilted": {
+            "fix_tauxtauy": false
+        },
         "use_initial_guess": false
     }
 }

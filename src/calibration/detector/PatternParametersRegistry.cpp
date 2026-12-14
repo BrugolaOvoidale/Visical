@@ -7,7 +7,7 @@
 
 const std::string& PatternParametersRegistry::CATEGORY()
 {
-	static const std::string category{ "board_detection" };
+	static const std::string category{ "pattern_parameters" };
 
 	return category;
 }

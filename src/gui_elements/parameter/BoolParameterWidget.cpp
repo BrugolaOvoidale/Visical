@@ -1,4 +1,4 @@
-﻿#include "BoolParameterWidget.hpp"
+#include "BoolParameterWidget.hpp"
 #include <wx/panel.h>
 #include <wx/checkbox.h>
 #include <parameter/bool/ParameterBoolInfo.hpp>

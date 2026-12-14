@@ -1,4 +1,4 @@
-﻿#include "CommandParameterWidget.hpp"
+#include "CommandParameterWidget.hpp"
 #include <wx/button.h>
 #include <wx/panel.h>
 #include "ParameterWidgetEvents.hpp"

@@ -12,6 +12,9 @@ wxDECLARE_EVENT(GUI_RIGHT_CLICK_CAMERA, wxCommandEvent);
 wxDECLARE_EVENT(GUI_CHECK_CAMERA, wxCommandEvent);
 
 // Payload: wxString -> camera Id
+wxDECLARE_EVENT(GUI_CLEAR_CAMERA, wxCommandEvent);
+
+// Payload: wxString -> camera Id
 wxDECLARE_EVENT(GUI_CONNECT_CAMERA, wxCommandEvent);
 
 // Payload: wxString -> camera Id

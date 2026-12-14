@@ -3,8 +3,6 @@
 #include <parameter/numeric/ParameterNumeric.hpp>
 
 
-///////////////////////////////////////////////////////////////////////////////
-
 static const std::unordered_map<cv::VideoCaptureProperties, std::string> ALLOWED_PROPERTIES {
     {cv::CAP_PROP_FRAME_WIDTH, "Width"},
     {cv::CAP_PROP_FRAME_HEIGHT, "Height"},
@@ -21,8 +19,123 @@ static const std::unordered_map<std::string, cv::VideoCaptureProperties> ALLOWED
     {"Gain", cv::CAP_PROP_GAIN},
 };
 
-///////////////////////////////////////////////////////////////////////////////
+/**
+ * @brief Internal helper to enumerate all OpenCV VideoCapture properties.
+ * @param[out] features Vector to be populated with discovered parameters.
+ * @param[out] logs Vector to store diagnostic information during discovery.
+ */
+static void listAllFeatures(
+    const cv::VideoCapture& cap,
+    std::vector<std::shared_ptr<ParameterInfo>>& features,
+    std::vector<Log>& logs)
+{
+    try
+    {
+        // Width
+        int width = static_cast<int>(cap.get(cv::CAP_PROP_FRAME_WIDTH));
 
+        features.push_back(
+            ParameterInt::create(
+                ALLOWED_PROPERTIES.at(cv::CAP_PROP_FRAME_WIDTH),
+                "Capture",
+                AccessMode::READWRITE,
+                VisibilityLevel::BASIC,
+                width,
+                0,
+                std::nullopt,
+                1,
+                "Frame Width",
+                std::nullopt,
+                std::nullopt)->getParameterView()
+        );
+
+        // Height
+        int height = static_cast<int>(cap.get(cv::CAP_PROP_FRAME_HEIGHT));
+
+        features.push_back(
+            ParameterInt::create(
+                ALLOWED_PROPERTIES.at(cv::CAP_PROP_FRAME_HEIGHT),
+                "Capture",
+                AccessMode::READWRITE,
+                VisibilityLevel::BASIC,
+                height,
+                0,
+                std::nullopt,
+                1,
+                "Frame Height",
+                std::nullopt,
+                std::nullopt)->getParameterView()
+        );
+
+        // FPS
+        double fps = cap.get(cv::CAP_PROP_FPS);
+        if (fps > 0)
+        {
+            features.push_back(
+                ParameterDouble::create(
+                    ALLOWED_PROPERTIES.at(cv::CAP_PROP_FPS),
+                    "Capture",
+                    AccessMode::READWRITE,
+                    VisibilityLevel::BASIC,
+                    fps,
+                    0.0,
+                    std::nullopt,
+                    1.0,
+                    "Frames per Second",
+                    std::nullopt,
+                    std::nullopt)->getParameterView()
+            );
+        }
+
+        // Exposure
+        double exposure = cap.get(cv::CAP_PROP_EXPOSURE);
+        if (exposure >= 0)
+        {
+            features.push_back(
+                ParameterDouble::create(
+                    ALLOWED_PROPERTIES.at(cv::CAP_PROP_EXPOSURE),
+                    "Capture",
+                    AccessMode::READWRITE,
+                    VisibilityLevel::BASIC,
+                    exposure,
+                    0.0,
+                    std::nullopt,
+                    0.1,
+                    "Exposure",
+                    std::nullopt,
+                    std::nullopt)->getParameterView()
+            );
+        }
+
+        // Gain
+        double gain = cap.get(cv::CAP_PROP_GAIN);
+        if (gain >= 0)
+        {
+            features.push_back(
+                ParameterDouble::create(
+                    ALLOWED_PROPERTIES.at(cv::CAP_PROP_GAIN),
+                    "Capture",
+                    AccessMode::READWRITE,
+                    VisibilityLevel::BASIC,
+                    exposure,
+                    0.0,
+                    std::nullopt,
+                    0.1,
+                    "Gain",
+                    std::nullopt,
+                    std::nullopt)->getParameterView()
+            );
+        }
+    }
+    catch (const std::exception& e)
+    {
+        logs.push_back(
+            { e.what(), Log::Level::ERR }
+        );
+    }
+};
+
+///////////////////////////////////////////////////////////////////////////////
 
 OpenCVCamera::OpenCVCamera(
     const std::string& serialNmb,
@@ -62,7 +175,7 @@ TaskResult OpenCVCamera::checkCamera()
 	const size_t numDevices = deviceIds.size();
     for (size_t i = 0 ; i < numDevices ; ++i)
     {
-        if (deviceIds[i] == serialNumber())
+        if (deviceIds[i] == serial())
         {
             deviceIndex_ = i;
 
@@ -72,7 +185,7 @@ TaskResult OpenCVCamera::checkCamera()
     }
 
     if (!success) {
-        logs.push_back({ "Could not find device with Id: " + serialNumber(), Log::Level::LVL_ERROR });
+        logs.push_back({ "Could not find device with Id: " + serial(), Log::Level::ERR });
     }
 
     return { success, logs };
@@ -89,7 +202,7 @@ TaskResult OpenCVCamera::checkConnectionHealth()
     cv::Mat frame;
     if (!cap_.read(frame) || frame.empty())
     {
-        return { false, { "Failed to read frame from camera", Log::Level::LVL_ERROR } };
+        return { false, { "Failed to read frame from camera", Log::Level::ERR } };
     }
 
     // Camera is healthy
@@ -101,21 +214,23 @@ TaskResult OpenCVCamera::connectCamera()
     // Open camera
     if (!cap_.open(deviceIndex_, API))
     {
-        return { false, { "Failed open camera", Log::Level::LVL_ERROR } };
+        return { false, { "Failed open camera", Log::Level::ERR } };
     }
 
     return true;
 }
 
-TaskResult OpenCVCamera::loadCameraParams(std::vector<std::shared_ptr<Parameter>>& features)
+TaskResultP<std::vector<std::shared_ptr<ParameterInfo>>> OpenCVCamera::loadCameraParams()
 {
+    std::vector<std::shared_ptr<ParameterInfo>> features;
+
+    if (!cap_.isOpened())
+        return std::move(features);
+
     std::vector<Log> logs;
+    listAllFeatures(cap_, features, logs);
 
-    features.clear();
-    listAllFeatures(features, logs);
-
-    bool success = !features.empty();
-    return { success, logs };
+    return { std::move(features), std::move(logs) };
 }
 
 TaskResult OpenCVCamera::disconnectCamera()
@@ -134,7 +249,7 @@ TaskResultP<AcquisitionMode> OpenCVCamera::acquisitionMode() const
     {
         return {
             std::nullopt,
-            { "VideoCapture is not opened", Log::Level::LVL_ERROR }
+            { "VideoCapture is not opened", Log::Level::ERR }
         };
     }
 
@@ -156,7 +271,7 @@ TaskResultP<AcquisitionMode> OpenCVCamera::acquisitionMode() const
         default:
             return {
                 std::nullopt,
-                { "Unknown acquisition mode", Log::Level::LVL_ERROR }
+                { "Unknown acquisition mode", Log::Level::ERR }
             };
     }
 }
@@ -167,7 +282,7 @@ TaskResult OpenCVCamera::setAcquisitionMode(AcquisitionMode acqMode)
     {
         return {
             false,
-            { "VideoCapture is not opened", Log::Level::LVL_ERROR }
+            { "VideoCapture is not opened", Log::Level::ERR }
         };
     }
 
@@ -185,7 +300,7 @@ TaskResult OpenCVCamera::setAcquisitionMode(AcquisitionMode acqMode)
         default:
             return {
                 false,
-                { "Unknown acquisition mode", Log::Level::LVL_ERROR }
+                { "Unknown acquisition mode", Log::Level::ERR }
             };
     }
 
@@ -197,7 +312,7 @@ TaskResult OpenCVCamera::setAcquisitionMode(AcquisitionMode acqMode)
     {
         // log a warning but not an error
 
-        aLog = { "CAP_PROP_MODE not supported by this backend", Log::Level::LVL_WARNING };
+        aLog = { "CAP_PROP_MODE not supported by this backend", Log::Level::WARNING };
 
         hasLog = true;
     }
@@ -218,7 +333,7 @@ TaskResult OpenCVCamera::startFrameCapture()
 
     acquiring_ = true;
 
-    return { true, { std::move(diagMsg), Log::Level::LVL_DEBUG } };
+    return { true, { std::move(diagMsg), Log::Level::DEBUG } };
 }
 
 TaskResult OpenCVCamera::stopFrameCapture()
@@ -227,7 +342,7 @@ TaskResult OpenCVCamera::stopFrameCapture()
     {
         return {
             true,
-            { "Camera is not acquiring", Log::Level::LVL_ERROR }
+            { "Camera is not acquiring", Log::Level::ERR }
         };
     }
 
@@ -242,7 +357,7 @@ TaskResultP<std::shared_ptr<const CvImage>> OpenCVCamera::acquireFrame(int timeo
     {
         return {
             std::nullopt,
-            { "Camera handle is not opened", Log::Level::LVL_ERROR }
+            { "Camera handle is not opened", Log::Level::ERR }
         };
     }
 
@@ -251,7 +366,7 @@ TaskResultP<std::shared_ptr<const CvImage>> OpenCVCamera::acquireFrame(int timeo
     {
         return {
             std::nullopt,
-            { "Acquisition is not started", Log::Level::LVL_ERROR }
+            { "Acquisition is not started", Log::Level::ERR }
         };
     }
 
@@ -274,7 +389,7 @@ TaskResultP<std::shared_ptr<const CvImage>> OpenCVCamera::acquireFrame(int timeo
                 std::chrono::steady_clock::now() - startTime).count();
             if (elapsed >= timeout)
             {
-                return { std::nullopt, { "Timeout while waiting for frame", Log::Level::LVL_ERROR } };
+                return { std::nullopt, { "Timeout while waiting for frame", Log::Level::ERR } };
             }
         }
 
@@ -284,7 +399,7 @@ TaskResultP<std::shared_ptr<const CvImage>> OpenCVCamera::acquireFrame(int timeo
 
     if (mat.empty())
     {
-        return { std::nullopt, { "Captured empty frame", Log::Level::LVL_ERROR } };
+        return { std::nullopt, { "Captured empty frame", Log::Level::ERR } };
     }
 
     return std::make_shared<const CvImage>(std::move(mat));
@@ -292,23 +407,25 @@ TaskResultP<std::shared_ptr<const CvImage>> OpenCVCamera::acquireFrame(int timeo
 
 TaskResult OpenCVCamera::setStringParameter(
     const std::string& key,
+    const std::string& categoryId,
     const std::string& value)
 {
     return {
         false,
-        { "String parameter not supported by OpenCV", Log::Level::LVL_ERROR }
+        { "String parameter not supported by OpenCV", Log::Level::ERR }
     };
 }
 
 TaskResult OpenCVCamera::setIntParameter(
     const std::string& key,
+    const std::string& categoryId,
     int value)
 {
     if (!cap_.set(ALLOWED_PROPERTIES_STR.at(key), static_cast<double>(value)))
     {
         return {
             false,
-            {"Failed to set int parameter: " + key, Log::Level::LVL_ERROR }
+            {"Failed to set int parameter: " + key, Log::Level::ERR }
         };
     }
 
@@ -317,13 +434,14 @@ TaskResult OpenCVCamera::setIntParameter(
 
 TaskResult OpenCVCamera::setDoubleParameter(
     const std::string& key,
+    const std::string& categoryId,
     double value)
 {
     if (!cap_.set(ALLOWED_PROPERTIES_STR.at(key), value))
     {
         return {
             false,
-            {"Failed to set double parameter: " + key, Log::Level::LVL_ERROR }
+            {"Failed to set double parameter: " + key, Log::Level::ERR }
         };
     }
 
@@ -332,136 +450,27 @@ TaskResult OpenCVCamera::setDoubleParameter(
 
 TaskResult OpenCVCamera::setBoolParameter(
     const std::string& key,
+    const std::string& categoryId,
     bool value)
 {
     if (!cap_.set(ALLOWED_PROPERTIES_STR.at(key), static_cast<double>(value)))
     {
         return {
             false,
-            {"Failed to set int parameter: " + key, Log::Level::LVL_ERROR }
+            {"Failed to set int parameter: " + key, Log::Level::ERR }
         };
     }
 
     return true;
 }
 
-TaskResult OpenCVCamera::executeCommand(const std::string& key)
+TaskResult OpenCVCamera::executeCommandSDK(
+    const std::string& key,
+    const std::string& categoryId)
 {
     return {
         false,
-        { "Command execution not supported by OpenCV", Log::Level::LVL_ERROR }
+        { "Command execution not supported by OpenCV", Log::Level::ERR }
     };
 
 }
-
-///////////////////////////////////////////////////////////////////////////////
-
-void OpenCVCamera::listAllFeatures(
-    std::vector<std::shared_ptr<Parameter>>& features,
-    std::vector<Log>& logs)
-{
-    try
-    {
-        // Width
-        int width = static_cast<int>(cap_.get(cv::CAP_PROP_FRAME_WIDTH));
-
-        features.push_back(
-            ParameterInt::create(
-                ALLOWED_PROPERTIES.at(cv::CAP_PROP_FRAME_WIDTH),
-                "Capture",
-                AccessMode::READWRITE,
-                VisibilityLevel::BASIC,
-                width,
-                0,
-                std::nullopt,
-                1,
-                "Frame Width",
-                std::nullopt,
-                std::nullopt)
-        );
-
-        // Height
-        int height = static_cast<int>(cap_.get(cv::CAP_PROP_FRAME_HEIGHT));
-
-        features.push_back(
-            ParameterInt::create(
-                ALLOWED_PROPERTIES.at(cv::CAP_PROP_FRAME_HEIGHT),
-                "Capture",
-                AccessMode::READWRITE,
-                VisibilityLevel::BASIC,
-                height,
-                0,
-                std::nullopt,
-                1,
-                "Frame Height",
-                std::nullopt,
-                std::nullopt)
-        );
-
-        // FPS
-        double fps = cap_.get(cv::CAP_PROP_FPS);
-        if (fps > 0)
-        {
-            features.push_back(
-                ParameterDouble::create(
-                    ALLOWED_PROPERTIES.at(cv::CAP_PROP_FPS),
-                    "Capture",
-                    AccessMode::READWRITE,
-                    VisibilityLevel::BASIC,
-                    fps,
-                    0.0,
-                    std::nullopt,
-                    1.0,
-                    "Frames per Second",
-                    std::nullopt,
-                    std::nullopt)
-            );
-        }
-
-        // Exposure
-        double exposure = cap_.get(cv::CAP_PROP_EXPOSURE);
-        if (exposure >= 0)
-        {
-            features.push_back(
-                ParameterDouble::create(
-                    ALLOWED_PROPERTIES.at(cv::CAP_PROP_EXPOSURE),
-                    "Capture",
-                    AccessMode::READWRITE,
-                    VisibilityLevel::BASIC,
-                    exposure,
-                    0.0,
-                    std::nullopt,
-                    0.1,
-                    "Exposure",
-                    std::nullopt,
-                    std::nullopt)
-            );
-        }
-
-        // Gain
-        double gain = cap_.get(cv::CAP_PROP_GAIN);
-        if (gain >= 0)
-        {
-            features.push_back(
-                ParameterDouble::create(
-                    ALLOWED_PROPERTIES.at(cv::CAP_PROP_GAIN),
-                    "Capture",
-                    AccessMode::READWRITE,
-                    VisibilityLevel::BASIC,
-                    exposure,
-                    0.0,
-                    std::nullopt,
-                    0.1,
-                    "Gain",
-                    std::nullopt,
-                    std::nullopt)
-            );
-        }
-    }
-    catch (const std::exception& e)
-    {
-        logs.push_back(
-            { e.what(), Log::Level::LVL_ERROR }
-        );
-    }
-};

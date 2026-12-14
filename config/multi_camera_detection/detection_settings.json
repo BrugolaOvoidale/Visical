@@ -1,0 +1,11 @@
+{
+    "auto_capture": false,
+    "detection_params_path": "config/multi_camera_detection/detection_params.json",
+    "draw_WCS": true,
+    "draw_board": true,
+    "draw_marks": true,
+    "entry_plugins_path": "config/multi_camera_detection/entry_plugins.json",
+    "geometry_params_path": "config/multi_camera_detection/geometry_params.json",
+    "image_source": "file",
+    "sequence_plugins_path": "config/multi_camera_detection/sequence_plugins.json"
+}

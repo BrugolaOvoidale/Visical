@@ -1,6 +1,7 @@
 #pragma once
 #include <string_view>
 #include <cstdint>
+#include <strong_id/StrongId.hpp>
 
 
 /**
@@ -18,25 +19,11 @@
 class IMessageTag
 {
 public:
-    /**
-     * @brief Wrapper for the numeric message identifier to ensure type safety.
-     */
-    class Id
-    {
-    public:
-        explicit Id(std::uint32_t id) : id_(id) {}
+    struct IdTag{};
 
-        ~Id() = default;
+    /** * @brief Wrapper for the numeric message identifier to ensure type safety. */
+    using Id = StrongId<IdTag, std::uint32_t>;
 
-        bool operator==(const Id& other) const { return id_ == other.id_; }
-
-        std::uint32_t get() const { return id_; }
-
-    private:
-        std::uint32_t id_;
-    };
-
-public:
     /**
      * @brief Constructs a tag and assigns it a unique Id.
      * @param name The string representation of the message type.
@@ -73,19 +60,3 @@ public:
 
     ~MessageTag() = default;
 };
-
-
-namespace std
-{
-    /**
-     * @brief Template specialization for std::hash to allow IMessageTag::Id in unordered containers.
-     */
-    template <>
-    struct hash<IMessageTag::Id>
-    {
-        std::size_t operator()(const IMessageTag::Id& id) const noexcept
-        {
-            return std::hash<std::uint32_t>{}(id.get());
-        }
-    };
-}

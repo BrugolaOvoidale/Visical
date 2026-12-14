@@ -8,5 +8,5 @@ enum class EvaluationSeverity {
     WARNING,
     CRITICAL,
     FAILED,
-    INSUFFICIENT_DATA
+    NOT_APPLICABLE
 };

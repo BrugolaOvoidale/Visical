@@ -1,5 +1,6 @@
 #pragma once
 #include <opencv2/imgproc.hpp>
+#include <cv/CvRegion.hpp>
 
 
 // Forward declarations
@@ -60,7 +61,7 @@ public:
      * @param defaultLineType Initial line algorithm.
      */
     CvPainter(
-        Colour defaultColour = Colour(0 , 255, 0),
+        Colour defaultColour = Colour(0, 255, 0),
         int defaultThickness = 1,
         cv::LineTypes defaultLineType = cv::LineTypes::LINE_AA);
 
@@ -89,6 +90,19 @@ public:
         bool normalize = true
     );
 
+    /**
+     * @brief Overaly an image on top of another.
+     * @param background The target image to modify.
+     * @param overlay The image to overlap into backgroung.
+     * @param mask Optional region mask to apply overlay.
+     * @return Reference to this painter for chaining.
+     */
+    CvPainter& overlay(
+        CvImage& background,
+        const CvImage& overlay,
+        const std::optional<CvRegion>& mask = std::nullopt
+    );
+
     /** @brief Draws a single pixel. */
     CvPainter& drawPoint(
         CvImage& img,
@@ -103,6 +117,10 @@ public:
     CvPainter& drawPoints(
         CvImage& img,
         const std::vector<cv::Point2f>& pt
+    );
+    CvPainter& drawPoints(
+        CvImage& img,
+        const std::vector<std::vector<cv::Point2f>>& pt
     );
 
     /** @brief Draws a line segment between two points. */
@@ -169,12 +187,12 @@ public:
 
     int getThickness() const;
 
-    int getLineType() const;
+    cv::LineTypes getLineType() const;
 
 private:
     Colour colour_;
     
     int thickness_;
 
-    int lineType_;
+    cv::LineTypes lineType_;
 };

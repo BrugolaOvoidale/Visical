@@ -1,5 +1,6 @@
 #pragma once
-#include "../BaseControllerSettings.hpp"
+#include <mvc/controller/Settings.hpp>
+#include <mvc/controller/ModelSettings.hpp>
 #include <task_result/TaskResult.hpp>
 
 
@@ -9,14 +10,14 @@
  * It extends BaseControllerSettings to provide module-specific directory structures
  * and file naming conventions.
  */
-class CameraAssistantControllerSettings : public BaseControllerSettings
+class CameraAssistantControllerSettings : public Settings, public ModelSettings
 {
 public:
     //-----------------------------------------------------------------------------
     // Constants
     //-----------------------------------------------------------------------------
 
-    static inline const std::string CONFIG_DIR{ "CameraAssistant" };
+    static inline const std::string CONFIG_DIR{ "camera_assistant" };
     static inline const std::string SETTINGS_FILE{ "camera_assistant_settings.json" };
     static inline const std::string PARAMS_FILE{ "camera_assistant_params.json" };
 
@@ -58,15 +59,6 @@ public:
 
     /** @brief Gets the current path used for camera configurations. */
     const std::string& getCamerasConfigPath() const;
-
-private:
-    std::string getDefaultSettingsPathImpl() const;
-
-    const std::string& getModuleDirImpl() const override;
-
-    const std::string& getModelParamsFilePathImpl() const override;
-
-    const std::string& getDefaultSettingsFileNameImpl() const override;
 
 private:
     // The stored path for camera configurations.

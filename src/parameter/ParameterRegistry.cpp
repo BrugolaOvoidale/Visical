@@ -14,6 +14,11 @@ std::shared_ptr<ParameterInfo> ParameterRegistry::getParameter(
 	return parameters_.getParameter(name, category);
 }
 
+const ParameterInfoMap& ParameterRegistry::getMap() const
+{
+	return parameters_;
+}
+
 /////////////////////////////////////////////////
 
 void ParameterRegistry::registerParameter(const std::shared_ptr<ParameterInfo>& parameter)

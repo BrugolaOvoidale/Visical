@@ -26,7 +26,7 @@ bool CameraWidgetList::AppendCamera(
     const std::shared_ptr<ICameraInfo>& camera,
     const wxArrayString& camBehaviours)
 {
-    const std::string& serialNmb = camera->serialNumber();
+    const std::string& serialNmb = camera->serial();
 
     auto it = m_cameraIdtoItem.find(serialNmb);
     if (it != m_cameraIdtoItem.end())

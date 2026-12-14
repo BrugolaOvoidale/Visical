@@ -21,7 +21,7 @@ public:
 	//-----------------------------------------------------------------------------
 	// Constructor/Destructor
 	//-----------------------------------------------------------------------------
-	
+
 	/**
 	 * @brief Constructs a Logger with a fixed maximum buffer size.
 	 * @param bufferSize The maximum number of logs to keep in memory.
@@ -34,21 +34,17 @@ public:
 	//-----------------------------------------------------------------------------
 	// Class operators
 	//-----------------------------------------------------------------------------
-	
-	/**
-	 * @brief Appends a single log entry to the buffer.
-	 * 
-	 * If the buffer exceeds its capacity, the oldest log entry is removed.
-	 * 
-	 * @param logs The log entry to add.
-	 */
-	virtual void appendLogs(Log logs);
 
 	/**
-	 * @brief Appends multiple log entries to the buffer.
-	 * @param logs A vector of log entries to add.
+	 * @brief Appends a single log entry to the buffer.
+	 *
+	 * If the buffer exceeds its capacity, the oldest log entry is removed.
+	 *
+	 * @param logs The log entry to add.
+	 * @returns Oldest entries removed.
 	 */
-	virtual void appendLogs(std::vector<Log> logs);
+	virtual std::vector<size_t> appendLogs(std::vector<Log> logs) const;
+	virtual std::vector<size_t> appendLogs(Log logs) const;
 
 	/**
 	 * @brief Retrieves all logs currently stored in the buffer.
@@ -64,5 +60,5 @@ private:
 	mutable std::shared_mutex logsMutex_;
 
 	// Internal storage for log entries.
-	std::deque<Log> logs_;
+	std::unique_ptr<std::deque<Log>> logs_;
 };

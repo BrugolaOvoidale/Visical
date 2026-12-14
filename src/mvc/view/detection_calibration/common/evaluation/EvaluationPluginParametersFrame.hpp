@@ -7,6 +7,8 @@
 class wxPanel;
 class ParameterInfo;
 class ParameterWidgetList;
+class ParameterChangedEvent;
+class ParameterEvent;
 
 
 /**
@@ -21,7 +23,12 @@ public:
 
     EvaluationPluginParametersFrame(
         wxWindow* parent,
-        const wxString& title
+        wxWindowID id,
+        const wxString& title,
+        const wxPoint& pos = wxDefaultPosition,
+        const wxSize& size = wxDefaultSize,
+        long style = wxDEFAULT_FRAME_STYLE,
+        const wxString& name = wxASCII_STR(wxFrameNameStr)
     );
 
     ~EvaluationPluginParametersFrame() override = default;
@@ -62,6 +69,15 @@ public:
 
 private:
     void BuildUI();
+
+
+    //-----------------------------------------------------------------------------
+    // Events
+    //-----------------------------------------------------------------------------
+
+    void OnSetPluginParameter(ParameterChangedEvent& event);
+
+    void OnResetPluginParameter(ParameterEvent& event);
 
     void OnClose(wxCloseEvent& event);
 

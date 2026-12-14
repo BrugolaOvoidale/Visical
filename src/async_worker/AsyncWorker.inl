@@ -1,19 +1,20 @@
 #pragma once
 #include "AsyncWorker.hpp"
+#include <message_bus/types/MessageTaskScoped.hpp>
+#include <message_bus/types/MessageTaskScopedP.hpp>
 
 
 template<typename Class, typename... MethodArgs, typename... CallArgs>
 inline void AsyncWorker::enqueueMessageTask(
     const MessageTag<MessageTask>& msgTag,
-    SourceId sourceId,
     MessageContext msgCtx,
     TaskResult(Class::*method)(MethodArgs...),
     Class* obj,
     CallArgs&& ...args)
 {
-    MessageTaskScoped msg(msgTag, msgDispatcher_, sourceId, std::move(msgCtx));
+    MessageTaskScoped msg(msgTag, msgDispatcher_, std::move(msgCtx));
 
-     auto argsTuple = std::make_tuple(std::forward<CallArgs>(args)...);
+    auto argsTuple = std::make_tuple(std::forward<CallArgs>(args)...);
 
     worker_.enqueueTask(
         [msg = std::move(msg),
@@ -39,11 +40,11 @@ inline void AsyncWorker::enqueueMessageTask(
             }
             catch (const std::exception& e)
             {
-                msg.abort({ e.what(), Log::Level::LVL_ERROR });
+                msg.abort({ e.what(), Log::Level::ERR });
             }
             catch (...)
             {
-                msg.abort({ "Unknown exception", Log::Level::LVL_ERROR});
+                msg.abort({ "Unknown exception", Log::Level::ERR});
             }
         });
 }
@@ -51,15 +52,14 @@ inline void AsyncWorker::enqueueMessageTask(
 template<typename Payload, typename Class,  typename... MethodArgs, typename... CallArgs>
 inline void AsyncWorker::enqueueMessageTask(
     const MessageTag<MessageTaskP<Payload>>& msgTag,
-    SourceId sourceId,
     MessageContext msgCtx,
     TaskResultP<Payload>(Class::*method)(MethodArgs...),
     Class* obj,
     CallArgs&& ...args)
 {
-    MessageTaskScopedP msg(msgTag, msgDispatcher_, sourceId, std::move(msgCtx));
+    MessageTaskScopedP msg(msgTag, msgDispatcher_, std::move(msgCtx));
 
-     auto argsTuple = std::make_tuple(std::forward<CallArgs>(args)...);
+    auto argsTuple = std::make_tuple(std::forward<CallArgs>(args)...);
 
     worker_.enqueueTask(
         [msg = std::move(msg),
@@ -84,11 +84,11 @@ inline void AsyncWorker::enqueueMessageTask(
             }
             catch (const std::exception& e)
             {
-                msg.abort({ e.what(), Log::Level::LVL_ERROR });
+                msg.abort({ e.what(), Log::Level::ERR });
             }
             catch (...)
             {
-                msg.abort({ "Unknown exception", Log::Level::LVL_ERROR });
+                msg.abort({ "Unknown exception", Log::Level::ERR });
             }
         });
 }

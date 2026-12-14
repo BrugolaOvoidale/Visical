@@ -1,0 +1,85 @@
+[
+    {
+        "id": "calibrated_rig_fov_coverage",
+        "threshold": 70.0,
+        "enabled": true,
+        "parameters": {
+            "fov_coverage_params": {
+                "border_exclusion_ratio": {
+                    "value": 0.067
+                },
+                "coverage_normalization_factor": {
+                    "value": 2.5
+                },
+                "min_coverage_threshold": {
+                    "value": 0.3
+                },
+                "max_coverage_threshold": {
+                    "value": 0.85
+                }
+            },
+            "rig_fov_coverage_params": {
+                "depth_range_margin": {
+                    "value": 0.2
+                },
+                "min_shared_frame_sets": {
+                    "value": 5
+                },
+                "min_overlap_area_ratio": {
+                    "value": 0.005
+                }
+            }
+        }
+    },
+    {
+        "id": "rig_rms_reproj_error",
+        "threshold": 70.0,
+        "enabled": true,
+        "parameters": {
+            "rig_rms_reproj_error": {
+                "excellent_reprojection_error": {
+                    "value": 0.5
+                },
+                "max_reprojection_error": {
+                    "value": 1.0
+                }
+            }
+        }
+    },
+    {
+        "id": "calibrated_rig_connectivity",
+        "threshold": 70.0,
+        "enabled": true,
+        "parameters": {
+            "connectivity_params": {
+                "min_shared_frame_sets": {
+                    "value": 5
+                },
+                "target_shared_frame_sets": {
+                    "value": 20
+                }
+            }
+        }
+    },
+    {
+        "id": "calibrated_rig_pose_diversity",
+        "threshold": 70.0,
+        "enabled": true,
+        "parameters": {
+            "pose_diversity_params": {
+                "min_tilt": {
+                    "value": 10.0
+                },
+                "max_tilt": {
+                    "value": 65.0
+                },
+                "min_usable_obs": {
+                    "value": 10
+                },
+                "target_spread": {
+                    "value": 0.2
+                }
+            }
+        }
+    }
+]

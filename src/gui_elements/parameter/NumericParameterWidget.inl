@@ -8,9 +8,12 @@ inline NumericParameterWidget<T>::NumericParameterWidget(
     const std::shared_ptr<ParameterNumericInfo<T>>& param)
     : ParameterWidget(parent, param)
 {
+    if (param->name() == "packet-timeout")
+        bool b = true;
+
 	T value = param->getValue();
-    T minValue = value + GetDefaultMin();
-    T maxValue = value + GetDefaultMax();
+    T minValue = std::numeric_limits<T>::lowest();
+    T maxValue = std::numeric_limits<T>::max();
     T increment = GetDefaultIncrement();
 
     if (param->getMin().has_value()) minValue = param->getMin().value();
@@ -152,8 +155,8 @@ inline void NumericParameterWidget<T>::UpdateImpl(const std::shared_ptr<Paramete
         std::dynamic_pointer_cast<ParameterNumericInfo<T>>(param);
 
     T value = numericParam->getValue();
-    T minValue = value + GetDefaultMin();
-    T maxValue = value + GetDefaultMax();
+    T minValue = std::numeric_limits<T>::lowest();
+    T maxValue = std::numeric_limits<T>::max();
     T increment = GetDefaultIncrement();
 
     if (numericParam->getMin().has_value()) minValue = numericParam->getMin().value();
@@ -253,24 +256,6 @@ inline void NumericParameterWidget<T>::DoSetInsertionPoint()
         txt->SetInsertionPoint(0);
     }
 #endif
-}
-
-template<typename T>
-inline constexpr T NumericParameterWidget<T>::GetDefaultMin()
-{
-    if constexpr (std::is_same_v<T, double>)
-        return -9999.9;
-    else
-        return -9999;
-}
-
-template<typename T>
-inline constexpr T NumericParameterWidget<T>::GetDefaultMax()
-{
-    if constexpr (std::is_same_v<T, double>)
-        return 9999.9;
-    else
-        return 9999;
 }
 
 template<typename T>

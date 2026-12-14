@@ -179,7 +179,7 @@ wxPanel* ParameterWidget::CreateHeader()
     wxBoxSizer* headerSizer = new wxBoxSizer(wxHORIZONTAL);
 
     wxImage infoImage(ICON_INFO, wxBITMAP_TYPE_PNG);
-    infoImage.Rescale(18, 18);
+    infoImage.Rescale(18, 18, wxIMAGE_QUALITY_HIGH);
 
     m_imposedAccessModeBmp = new wxGenericStaticBitmap(m_parameterHeader, wxID_ANY, infoImage);
     BindSelectable(m_imposedAccessModeBmp);
@@ -193,7 +193,7 @@ wxPanel* ParameterWidget::CreateHeader()
         wxID_ANY,
         wxEmptyString,
         wxDefaultPosition,
-        wxSize(160, -1), // fixed column width
+        m_widgetPanel->FromDIP(wxSize(200, -1)), // fixed column width
         wxST_ELLIPSIZE_END
     );
 
@@ -216,6 +216,8 @@ wxPanel* ParameterWidget::CreateHeader()
     m_valueControl = CreateValueControl();
 
     m_valueControl->Bind(wxEVT_MOUSEWHEEL, &ParameterWidget::OnVetoMouseWheel, this);
+    m_valueControl->SetMinSize(m_widgetPanel->FromDIP(wxSize(200, -1)));
+    m_valueControl->SetMaxSize(m_widgetPanel->FromDIP(wxSize(200, -1)));
     BindSelectable(m_valueControl, true);
 
     m_valueControlSizer->Add(m_valueControl, 0);
@@ -235,7 +237,7 @@ wxPanel* ParameterWidget::CreateHeader()
         headerSizer->AddStretchSpacer();
 
         wxImage resetImage(ICON_RESET, wxBITMAP_TYPE_PNG);
-        resetImage.Rescale(18, 18);
+        resetImage.Rescale(18, 18, wxIMAGE_QUALITY_HIGH);
 
         m_resetButton = new wxBitmapButton(
             m_parameterHeader,
@@ -289,7 +291,7 @@ void ParameterWidget::SetDescriptionImpl()
     PersistentToolTip::SetToolTip(m_unitTxt, m_description);
 }
 
-void ParameterWidget::OnSpecializedWidgetClick(wxMouseEvent& event)
+void ParameterWidget::WidgetClickImpl(const wxMouseEvent& event)
 {
     // Let the parent know this parameter was clicked
     ParameterEvent evt(GUI_SELECT_PARAM, m_widgetPanel->GetId());
@@ -299,8 +301,6 @@ void ParameterWidget::OnSpecializedWidgetClick(wxMouseEvent& event)
 
     // Send it to parent
     ProcessEvent(evt);         // sends to this and upwards
-
-    event.Skip();
 }
 
 //////////////////////////////////////////////////////////////////////////

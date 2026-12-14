@@ -1,0 +1,32 @@
+[
+    {
+        "id": "max_reproj_error",
+        "threshold": 70.0,
+        "enabled": true,
+        "parameters": {
+            "max_reproj_error": {
+                "excellent_max_error": {
+                    "value": 1.0
+                },
+                "max_max_error": {
+                    "value": 2.0
+                }
+            }
+        }
+    },
+    {
+        "id": "rms_reproj_error",
+        "threshold": 70.0,
+        "enabled": true,
+        "parameters": {
+            "rms_reproj_error": {
+                "excellent_rms_error": {
+                    "value": 0.5
+                },
+                "max_rms_error": {
+                    "value": 1.0
+                }
+            }
+        }
+    }
+]

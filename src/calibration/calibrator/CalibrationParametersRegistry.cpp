@@ -6,6 +6,20 @@
 #include "CalibrationParameters.hpp"
 
 
+/////////////////////////////////////////////////////////////
+
+const std::string CalibrationParametersRegistry::CATEGORY{ "calibration" };
+
+const std::string CalibrationParametersRegistry::CATEGORY_STANDARD{ CATEGORY + Parameter::CATEGORY_SEP + "standard" };
+
+const std::string CalibrationParametersRegistry::CATEGORY_RATIONAL{ CATEGORY + Parameter::CATEGORY_SEP + "rational" };
+
+const std::string CalibrationParametersRegistry::CATEGORY_THIN_PRISM{ CATEGORY + Parameter::CATEGORY_SEP + "thin_prism" };
+
+const std::string CalibrationParametersRegistry::CATEGORY_TILTED{ CATEGORY + Parameter::CATEGORY_SEP + "tilted" };
+
+/////////////////////////////////////////////////////////////
+
 CalibrationParametersRegistry::CalibrationParametersRegistry()
 	: ParameterRegistry()
 {
@@ -122,7 +136,7 @@ void CalibrationParametersRegistry::registerAllParameters()
 	{
 		std::shared_ptr<Parameter> aParam = ParameterBool::create(
 			"fix_k1",
-			CATEGORY,
+			CATEGORY_STANDARD,
 			AccessMode::READWRITE,
 			VisibilityLevel::BASIC,
 			CalibrationParameters::Defaults::fixK1,
@@ -140,7 +154,7 @@ void CalibrationParametersRegistry::registerAllParameters()
 	{
 		std::shared_ptr<Parameter> aParam = ParameterBool::create(
 			"fix_k2",
-			CATEGORY,
+			CATEGORY_STANDARD,
 			AccessMode::READWRITE,
 			VisibilityLevel::BASIC,
 			CalibrationParameters::Defaults::fixK2,
@@ -158,7 +172,7 @@ void CalibrationParametersRegistry::registerAllParameters()
 	{
 		std::shared_ptr<Parameter> aParam = ParameterBool::create(
 			"fix_k3",
-			CATEGORY,
+			CATEGORY_STANDARD,
 			AccessMode::READWRITE,
 			VisibilityLevel::BASIC,
 			CalibrationParameters::Defaults::fixK3,
@@ -176,7 +190,7 @@ void CalibrationParametersRegistry::registerAllParameters()
 	{
 		std::shared_ptr<Parameter> aParam = ParameterBool::create(
 			"fix_k4",
-			CATEGORY,
+			CATEGORY_RATIONAL,
 			AccessMode::READWRITE,
 			VisibilityLevel::BASIC,
 			CalibrationParameters::Defaults::fixK4,
@@ -194,7 +208,7 @@ void CalibrationParametersRegistry::registerAllParameters()
 	{
 		std::shared_ptr<Parameter> aParam = ParameterBool::create(
 			"fix_k5",
-			CATEGORY,
+			CATEGORY_RATIONAL,
 			AccessMode::READWRITE,
 			VisibilityLevel::BASIC,
 			CalibrationParameters::Defaults::fixK5,
@@ -212,7 +226,7 @@ void CalibrationParametersRegistry::registerAllParameters()
 	{
 		std::shared_ptr<Parameter> aParam = ParameterBool::create(
 			"fix_k6",
-			CATEGORY,
+			CATEGORY_RATIONAL,
 			AccessMode::READWRITE,
 			VisibilityLevel::BASIC,
 			CalibrationParameters::Defaults::fixK6,
@@ -230,7 +244,7 @@ void CalibrationParametersRegistry::registerAllParameters()
 	{
 		std::shared_ptr<Parameter> aParam = ParameterBool::create(
 			"fix_s1s2s3s4",
-			CATEGORY,
+			CATEGORY_THIN_PRISM,
 			AccessMode::READWRITE,
 			VisibilityLevel::BASIC,
 			CalibrationParameters::Defaults::fixS1S2S3S4,
@@ -248,7 +262,7 @@ void CalibrationParametersRegistry::registerAllParameters()
 	{
 		std::shared_ptr<Parameter> aParam = ParameterBool::create(
 			"fix_tauxtauy",
-			CATEGORY,
+			CATEGORY_TILTED,
 			AccessMode::READWRITE,
 			VisibilityLevel::BASIC,
 			CalibrationParameters::Defaults::fixTauXTauY,

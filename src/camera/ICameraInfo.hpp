@@ -1,13 +1,16 @@
 #pragma once
-#include <parameter/ParameterOwnerInfo.hpp>
 #include "ICameraDefs.hpp"
 #include "CameraState.hpp"
+
+
+// Forward declarations
+class ParameterOwnerInfo;
 
 
 /**
  * @brief Abstract base class representing a generic read-only interface for a Camera.
  */
-class ICameraInfo : public virtual ParameterOwnerInfo
+class ICameraInfo
 {
 public:
     //-----------------------------------------------------------------------------
@@ -23,6 +26,8 @@ public:
     // Class operators
     //-----------------------------------------------------------------------------
 
+    virtual std::shared_ptr<ParameterOwnerInfo> getParameterOwnerView() const = 0;
+
     virtual bool isDetected() const = 0;
 
     virtual bool isConnected() const = 0;
@@ -37,7 +42,7 @@ public:
 
     virtual const std::string& interfaceId() const = 0;
 
-    virtual const std::string& serialNumber() const = 0;
+    virtual const std::string& serial() const = 0;
 
     virtual CameraInterface interfaceType() const = 0;
 };

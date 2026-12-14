@@ -1,10 +1,11 @@
 #include "CameraIntrinsics.hpp"
 #include <stdexcept>
+#include <format>
 
 
 CameraIntrinsics::CameraIntrinsics(
     const cv::Size& imageSize,
-    const cv::Mat& camMatrix,
+    cv::Matx33d camMatrix,
     DistortionModel distModel)
     : distModel_(distModel)
 {
@@ -12,7 +13,7 @@ CameraIntrinsics::CameraIntrinsics(
 
     imageSize_ = imageSize;
 
-    cameraMatrix_ = camMatrix.clone();
+    cameraMatrix_ = std::move(camMatrix);
 
     mode_ = CameraIntrinsics::Mode::FREE;
 }
@@ -20,7 +21,7 @@ CameraIntrinsics::CameraIntrinsics(
 CameraIntrinsics::CameraIntrinsics(
     int imageWidth,
     int imageHeight,
-    const cv::Mat& camMatrix,
+    cv::Matx33d camMatrix,
     DistortionModel distModel)
     : distModel_(distModel)
 {
@@ -28,7 +29,7 @@ CameraIntrinsics::CameraIntrinsics(
 
     imageSize_ = { imageWidth, imageHeight };
 
-    cameraMatrix_ = camMatrix.clone();
+    cameraMatrix_ = std::move(camMatrix);
 
     mode_ = CameraIntrinsics::Mode::FREE;
 }
@@ -36,7 +37,7 @@ CameraIntrinsics::CameraIntrinsics(
 CameraIntrinsics::CameraIntrinsics(
     Mode mode,
     const cv::Size& imageSize,
-    const cv::Mat& camMatrix,
+    cv::Matx33d camMatrix,
     DistortionModel distModel)
     : distModel_(distModel)
 {
@@ -44,7 +45,7 @@ CameraIntrinsics::CameraIntrinsics(
 
     imageSize_ = imageSize;
 
-    cameraMatrix_ = camMatrix.clone();
+    cameraMatrix_ = std::move(camMatrix);
 
     mode_ = mode;
 }
@@ -53,7 +54,7 @@ CameraIntrinsics::CameraIntrinsics(
     Mode mode,
     int imageWidth,
     int imageHeight,
-    const cv::Mat& camMatrix,
+    cv::Matx33d camMatrix,
     DistortionModel distModel)
     : distModel_(distModel)
 {
@@ -61,7 +62,7 @@ CameraIntrinsics::CameraIntrinsics(
 
     imageSize_ = { imageWidth, imageHeight };
 
-    cameraMatrix_ = camMatrix.clone();
+    cameraMatrix_ = std::move(camMatrix);
 
     mode_ = mode;
 }
@@ -79,11 +80,11 @@ CameraIntrinsics CameraIntrinsics::automatic(
     double cx = imageSize.width / 2.0;
     double cy = imageSize.height / 2.0;
 
-    cv::Mat cameraMatrix = (cv::Mat_<double>(3, 3) <<
+    cv::Matx33d cameraMatrix(
         fx, 0, cx,
         0, fy, cy,
         0, 0, 1
-        );
+    );
 
     return CameraIntrinsics(Mode::AUTOMATIC, imageSize, cameraMatrix, distModel);
 }
@@ -100,11 +101,11 @@ CameraIntrinsics CameraIntrinsics::automatic(
     double cx = imageWidth / 2.0;
     double cy = imageHeight / 2.0;
 
-    cv::Mat cameraMatrix = (cv::Mat_<double>(3, 3) <<
+    cv::Matx33d cameraMatrix(
         fx, 0, cx,
         0, fy, cy,
         0, 0, 1
-        );
+    );
 
     return CameraIntrinsics(Mode::AUTOMATIC, imageWidth, imageHeight, cameraMatrix, distModel);
 }
@@ -120,11 +121,11 @@ CameraIntrinsics CameraIntrinsics::fromHardware(
     double cx = imageSize.width / 2.0;
     double cy = imageSize.height / 2.0;
 
-    cv::Mat cameraMatrix = (cv::Mat_<double>(3, 3) <<
+    cv::Matx33d cameraMatrix(
         fx, 0, cx,
         0, fy, cy,
         0, 0, 1
-        );
+    );
 
     return CameraIntrinsics(Mode::FROM_HARDWARE, imageSize, cameraMatrix, distModel);
 }
@@ -142,11 +143,11 @@ CameraIntrinsics CameraIntrinsics::fromHardware(
     double cx = imageWidth / 2.0;
     double cy = imageHeight / 2.0;
 
-    cv::Mat cameraMatrix = (cv::Mat_<double>(3, 3) <<
+    cv::Matx33d cameraMatrix(
         fx, 0, cx,
         0, fy, cy,
         0, 0, 1
-        );
+    );
 
     return CameraIntrinsics(Mode::FROM_HARDWARE, imageWidth, imageHeight, cameraMatrix, distModel);
 }
@@ -159,11 +160,11 @@ CameraIntrinsics CameraIntrinsics::free(
     double cy,
     DistortionModel distModel)
 {
-    cv::Mat cameraMatrix = (cv::Mat_<double>(3, 3) <<
+    cv::Matx33d cameraMatrix(
         fx, 0, cx,
         0, fy, cy,
         0, 0, 1
-        );
+    );
 
     return CameraIntrinsics(Mode::FREE, imageSize, cameraMatrix, distModel);
 }
@@ -177,35 +178,49 @@ CameraIntrinsics CameraIntrinsics::free(
     double cy,
     DistortionModel distModel)
 {
-    cv::Mat cameraMatrix = (cv::Mat_<double>(3, 3) <<
+    cv::Matx33d cameraMatrix(
         fx, 0, cx,
         0, fy, cy,
         0, 0, 1
-        );
+    );
 
     return CameraIntrinsics(Mode::FREE, imageWidth, imageHeight, cameraMatrix, distModel);
 }
 
 ///////////////////////////////////////////////////////////
 
-void CameraIntrinsics::validateCamMatrix(const cv::Mat& camMatrix)
+bool CameraIntrinsics::operator==(const CameraIntrinsics& other) const
 {
-    // 1. Check that Mat is not empty
-    if (camMatrix.empty())
-    {
-        throw std::invalid_argument("Camera matrix Mat is empty");
-    }
+    return mode_ == other.mode_ &&
+        imageSize_ == other.imageSize_ &&
+        compareMatrix(cameraMatrix_, other.cameraMatrix_) &&
+        distModel_ == other.distModel_;
+}
 
-    // 2. Check dimensions, should be a 3x3
-    if (camMatrix.rows != 3 || camMatrix.cols != 3)
-    {
-        throw std::invalid_argument("Camera matrix must be a 3x3 matrix");
-    }
+///////////////////////////////////////////////////////////
 
-    // 3. Check data type, should be floating point
-    if (camMatrix.type() != CV_32F && camMatrix.type() != CV_64F)
+void CameraIntrinsics::validateCamMatrix(const cv::Matx33d& camMatrix)
+{
+    // 1. Validate coefficient values (e.g., check for NaN/Inf)
+    for (size_t r = 0; r < cv::Matx33d::rows; ++r)
     {
-        throw std::invalid_argument("Camera matrix must be CV_32F or CV_64F");
+        for (size_t c = 0; c < cv::Matx33d::cols; ++c)
+        {
+            const double val = camMatrix(r, c);
+
+            if (std::isnan(val))
+            {
+                throw std::invalid_argument(
+                    std::format("Distortion coefficient at ({} ; {}) is NaN", r, c)
+                );
+            }
+            else if (std::isinf(val))
+            {
+                throw std::invalid_argument(
+                    std::format("Distortion coefficient at ({} ; {}) is Inf", r, c)
+                );
+            }
+        }
     }
 }
 
@@ -214,7 +229,7 @@ const cv::Size& CameraIntrinsics::imageSize() const
     return imageSize_;
 }
 
-const cv::Mat& CameraIntrinsics::cameraMatrix() const
+const cv::Matx33d& CameraIntrinsics::cameraMatrix() const
 {
     return cameraMatrix_;
 }
@@ -227,4 +242,23 @@ const DistortionModel& CameraIntrinsics::distortionModel() const
 CameraIntrinsics::Mode CameraIntrinsics::mode() const
 {
     return mode_;
+}
+
+////////////////////////////////////////////////////////////////////////////
+
+bool CameraIntrinsics::compareMatrix(
+    const cv::Matx33d& mat1,
+    const cv::Matx33d& mat2,
+    double eps)
+{
+    for (size_t r = 0; r < cv::Matx33d::rows; ++r)
+    {
+        for (size_t c = 0; c < cv::Matx33d::cols; ++c)
+        {
+            if (std::abs(mat1(r, c) - mat2(r, c)) > eps)
+                return false;
+        }
+    }
+
+    return true;
 }

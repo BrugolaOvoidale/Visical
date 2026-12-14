@@ -74,13 +74,9 @@ void BaseWidget::Initialize(bool startShowed)
     // Metadata panel
     m_metadataPanel = new wxPanel(m_widgetPanel);
 
-    m_metaItemsSizer = new wxBoxSizer(wxVERTICAL);
-
     m_metaSizer = new wxStaticBoxSizer(wxVERTICAL, m_metadataPanel, "Metadata");
 
-    m_metaItemsSizer->Add(m_metaSizer, 0, wxEXPAND);
-
-    m_metadataPanel->SetSizer(m_metaItemsSizer);
+    m_metadataPanel->SetSizer(m_metaSizer);
 
     BindSelectable(m_metadataPanel);
 
@@ -98,11 +94,9 @@ void BaseWidget::Initialize(bool startShowed)
 
     BindSelectable(m_derivedHeader);
 
-    DoSetSelected();
+    DoChangeColour(m_currColour);
 
     DoSetDescription();
-
-    DoSetColour();
 
     DoUpdateMetadataBulk();
 
@@ -139,7 +133,6 @@ void BaseWidget::Deinitialize()
     m_toggleBtn = nullptr;
     m_metadataPanel = nullptr;
     m_metaSizer = nullptr;
-    m_metaItemsSizer = nullptr;
     m_derivedHeader = nullptr;
     m_currMetadata.clear();
     m_currMetadataWidgets.clear();
@@ -163,7 +156,7 @@ int BaseWidget::GetPreferredHeight() const
     //int h = m_widgetPanel->GetBestSize().GetHeight();
     //const_cast<BaseWidget*>(this)->Deinitialize();
 
-    return /*h*/ 44;
+    return /*h*/ /*44*/ 50;
 }
 
 bool BaseWidget::IsInitialized() const
@@ -190,7 +183,7 @@ void BaseWidget::SetSelected(bool selected)
         m_currColour = newColour;
         
         if (IsInitialized())
-            DoSetSelected();
+            DoChangeColour(m_currColour);
     }
 }
 
@@ -225,7 +218,7 @@ void BaseWidget::SetColour(const wxColour& colour)
         m_currColour = colour;
 
     if (IsInitialized())
-        DoSetColour();
+        DoChangeColour(/*m_normalColour*/m_currColour);
 }
 
 wxColour BaseWidget::GetColour() const
@@ -263,14 +256,20 @@ void BaseWidget::UpdateMetadata(const std::unordered_map<wxString, wxString>& me
 
 ///////////////////////////////////////////////////////////
 
+void BaseWidget::DoChangeColour(wxColour colour)
+{
+    m_widgetPanel->SetBackgroundColour(colour);
+    m_widgetPanel->Refresh();
+}
+
 void BaseWidget::AddMetadataItem(wxWindow* item)
 {
-    m_metaItemsSizer->Insert(m_metaItemsSizer->GetItemCount() - 1, item, 0);
+    m_metaSizer->Add(item, 0, wxEXPAND | wxALL, 0);
 }
 
 void BaseWidget::AddMetadataItem(wxSizer* item)
 {
-    m_metaItemsSizer->Insert(m_metaItemsSizer->GetItemCount() - 1, item, 0);
+    m_metaSizer->Add(item, 0, wxEXPAND | wxALL, 0);
 }
 
 void BaseWidget::BindSelectable(
@@ -280,9 +279,11 @@ void BaseWidget::BindSelectable(
     if (keepSelectedOnClick)
         m_keepSelectedOnClick.insert(w);
 
+    if (m_bindedSelectElements.contains(w))
+        return;
+
     m_bindedSelectElements.insert(w);
 
-    w->Bind(wxEVT_LEFT_DOWN, &BaseWidget::OnSpecializedWidgetClick, this);
     w->Bind(wxEVT_LEFT_DOWN, &BaseWidget::OnWidgetClick, this);
 }
 
@@ -291,7 +292,6 @@ void BaseWidget::UnbindSelectable(wxWindow* w)
     m_bindedSelectElements.erase(w);
     m_keepSelectedOnClick.erase(w);
 
-    w->Unbind(wxEVT_LEFT_DOWN, &BaseWidget::OnSpecializedWidgetClick, this);
     w->Unbind(wxEVT_LEFT_DOWN, &BaseWidget::OnWidgetClick, this);
 }
 
@@ -313,6 +313,8 @@ void BaseWidget::OnWidgetClick(wxMouseEvent& event)
         // Toggle selection state
         SetSelected(!IsSelected());
     }
+
+    WidgetClickImpl(event);
 
     event.Skip();
 }
@@ -371,12 +373,6 @@ void BaseWidget::OnVetoMouseWheel(wxMouseEvent& event)
 
 ///////////////////////////////////////////////////////////
 
-void BaseWidget::DoSetSelected()
-{
-    m_widgetPanel->SetBackgroundColour(m_currColour);
-    m_widgetPanel->Refresh();
-}
-
 void BaseWidget::DoSetDescription()
 {
     PersistentToolTip::SetToolTip(m_widgetPanel, m_description);
@@ -386,12 +382,6 @@ void BaseWidget::DoSetDescription()
     PersistentToolTip::SetToolTip(m_metadataPanel, m_description);
 
     SetDescriptionImpl();
-}
-
-void BaseWidget::DoSetColour()
-{
-    m_widgetPanel->SetBackgroundColour(m_normalColour);
-    m_widgetPanel->Refresh();
 }
 
 void BaseWidget::DoUpdateMetadata(const wxString& key)
@@ -423,7 +413,6 @@ void BaseWidget::DoUpdateMetadata(const wxString& key)
     
         PersistentToolTip::SetToolTip(staticText, label);
     }
-
 }
 
 void BaseWidget::DoUpdateMetadataBulk()
@@ -477,7 +466,6 @@ void BaseWidget::DoUpdateMetadataBulk()
 
             layoutDirty = true;
         }
-
     }
 
     if (layoutDirty)

@@ -46,8 +46,7 @@ void ParameterInfoMap::addParameter(const std::shared_ptr<ParameterInfo>& param)
 std::vector<std::shared_ptr<ParameterInfo>> ParameterInfoMap::getFilteredParams(
     const std::optional<std::string>& category,
     std::optional<VisibilityLevel> visibility,
-    bool inAlphabeticalOrder
-) const
+    bool inAlphabeticalOrder) const
 {
     std::vector<std::shared_ptr<ParameterInfo>> result;
 
@@ -171,8 +170,7 @@ std::vector<std::shared_ptr<ParameterInfo>> ParameterInfoMap::getFilteredParams(
 
 std::shared_ptr<ParameterInfo> ParameterInfoMap::getParameter(
     const std::string& paramName,
-    const std::string& category
-) const
+    const std::string& category) const
 {
     for (const auto& [category, visibilityMap] : categoryMap_)
     {

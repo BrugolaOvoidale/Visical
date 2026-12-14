@@ -1,11 +1,11 @@
 #pragma once
-#include "ArucoParameters.hpp"
+#include "ArucoFamilyParameters.hpp"
 
 
 /**
  * @brief Configuration parameters for detecting AprilTag calibration patterns.
  */
-class AprilTagParameters : public ArucoParameters
+class AprilTagParameters : public ArucoFamilyParameters
 {
 public:
     //-----------------------------------------------------------------------------
@@ -26,19 +26,9 @@ public:
          * @brief Constructs parameters by a GridBoard object.
          * @param charuco Geometrical parameters for a AprilTag board.
          */
-        Geometry(
-            cv::aruco::GridBoard board,
-            cv::aruco::PredefinedDictionaryType dict
-        );
+        Geometry(cv::aruco::GridBoard board);
 
         ~Geometry() = default;
-
-
-        //-----------------------------------------------------------------------------
-        // Class operators
-        //-----------------------------------------------------------------------------
-
-        cv::aruco::PredefinedDictionaryType dictionary() const;
 
 
         //-----------------------------------------------------------------------------
@@ -47,10 +37,6 @@ public:
 
         // Planar board with grid arrangement of markers
         cv::aruco::GridBoard aprilTag;
-
-    private:
-        // Dictionary that defines this board
-        cv::aruco::PredefinedDictionaryType dict_;
     };
 
 
@@ -89,12 +75,11 @@ template <>
 struct EnumTraits<AprilTagDictionaries> {
     using ValueType = cv::aruco::PredefinedDictionaryType;
 
-    static constexpr std::array<std::pair<cv::aruco::PredefinedDictionaryType, const char*>, 5> values{ {
+    static constexpr std::array<std::pair<cv::aruco::PredefinedDictionaryType, const char*>, 4> values{ {
     {cv::aruco::PredefinedDictionaryType::DICT_APRILTAG_16h5, "DICT_APRILTAG_16h5"},
     {cv::aruco::PredefinedDictionaryType::DICT_APRILTAG_25h9, "DICT_APRILTAG_25h9"},
     {cv::aruco::PredefinedDictionaryType::DICT_APRILTAG_36h10, "DICT_APRILTAG_36h10"},
-    {cv::aruco::PredefinedDictionaryType::DICT_APRILTAG_36h11, "DICT_APRILTAG_36h11"},
-    {cv::aruco::PredefinedDictionaryType::DICT_ARUCO_MIP_36h12, "DICT_ARUCO_MIP_36h12"}
+    {cv::aruco::PredefinedDictionaryType::DICT_APRILTAG_36h11, "DICT_APRILTAG_36h11"}
     } };
 };
 

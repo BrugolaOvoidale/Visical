@@ -3,7 +3,7 @@
 
 AprilTagParameters::AprilTagParameters(
 	AprilTagParameters::Geometry g)
-	: ArucoParameters(BoardPattern::APRIL_TAG),
+	: ArucoFamilyParameters(BoardPattern::APRIL_TAG),
 	geometry(std::move(g))
 {
 }
@@ -19,18 +19,8 @@ const AprilTagParameters::Geometry& AprilTagParameters::getGeometry() const
 ////////////////////////////////////////////////////////////////
 
 
-AprilTagParameters::Geometry::Geometry(
-	cv::aruco::GridBoard board,
-	cv::aruco::PredefinedDictionaryType dict)
+AprilTagParameters::Geometry::Geometry(cv::aruco::GridBoard board)
 	: PatternParameters::Geometry(board.getGridSize()),
-	aprilTag(std::move(board)),
-	dict_(dict)
+	aprilTag(std::move(board))
 {
-}
-
-////////////////////////////////////////////////////////////////
-
-cv::aruco::PredefinedDictionaryType AprilTagParameters::Geometry::dictionary() const
-{
-	return dict_;
 }

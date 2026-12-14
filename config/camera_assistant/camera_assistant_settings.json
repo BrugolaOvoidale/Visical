@@ -1,0 +1,8 @@
+{
+    "discovery": {
+        "auto_discovery": true,
+        "discovery_behaviour": "auto_check",
+        "camera_source": "enumeration",
+        "camera_list_path": ""
+    }
+}

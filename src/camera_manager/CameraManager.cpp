@@ -1,6 +1,5 @@
 #include "CameraManager.hpp"
 #include <UtilityFunctions.hpp>
-#include "ICameraProxy.hpp"
 #include "CameraManagerMessages.hpp"
 
 
@@ -22,23 +21,25 @@ void CameraManager::bindCameraMessages(const std::shared_ptr<ICamera>& camera)
 
 void CameraManager::onCameraShutdown(const MessageTask& msg)
 {
-    switch (msg.status())
+    const MessageTaskBody& body = msg.body();
+
+    switch (body.status())
     {
-        case MessageTask::TaskStatus::PENDING:
-        case MessageTask::TaskStatus::STARTED:
+        case MessageTaskBody::TaskStatus::PENDING:
+        case MessageTaskBody::TaskStatus::STARTED:
             break;
 
-        case MessageTask::TaskStatus::REJECTED:
-        case MessageTask::TaskStatus::SUCCESS:
-        case MessageTask::TaskStatus::FAIL:
+        case MessageTaskBody::TaskStatus::REJECTED:
+        case MessageTaskBody::TaskStatus::SUCCESS:
+        case MessageTaskBody::TaskStatus::FAIL:
         {
-            const std::string camId = msg.context().getAttribute<std::string>(CAM_SERIAL);
+            const std::string camId = body.context().getAttribute<std::string>(CAM_SERIAL);
 
             TaskResult unregRes = doUnregisterCamera(camId);
-            std::vector<Log> exitLogs = msg.getLogs();
+            std::vector<Log> exitLogs = body.getLogs();
             UtilityFunctions::moveInto(unregRes.takeLogs(), exitLogs);
 
-            publish(Message(MSG_CAM_MGR_UNREGISTER_CAM, SourceId::none(), { { CAM_SERIAL, camId } }, std::move(exitLogs)));
+            publish(MessageBody(MSG_CAM_MGR_UNREGISTER_CAM, {{CAM_SERIAL, camId}}, std::move(exitLogs)));
 
             break;
         }
@@ -47,21 +48,24 @@ void CameraManager::onCameraShutdown(const MessageTask& msg)
 
 ///////////////////////////////////////////////////////////////////////
 
-std::shared_ptr<ICameraProxy> CameraManager::getCameraProxy(const std::string& id)
+std::optional<ICameraProxy> CameraManager::getCameraProxy(const std::string& id)
 {
-    std::shared_lock lock(cameraProxiesMutex_);
-    auto it = cameraProxies_.find(id);
-    return it != cameraProxies_.end() ? it->second : nullptr;
+    std::shared_lock lock(registeredCamerasMutex_);
+
+    if (!registeredCameras_.contains(id))
+        return std::nullopt;
+
+    return registeredCameras_.at(id);
 }
 
-std::vector<std::shared_ptr<ICameraProxy>> CameraManager::getAllCameraProxies()
+std::vector<ICameraProxy> CameraManager::getAllCameraProxies()
 {
-    std::shared_lock lock(cameraProxiesMutex_);
+    std::shared_lock lock(registeredCamerasMutex_);
 
-    std::vector<std::shared_ptr<ICameraProxy>> camProxies;
-    camProxies.reserve(cameraProxies_.size());
+    std::vector<ICameraProxy> camProxies;
+    camProxies.reserve(registeredCameras_.size());
 
-    for (const auto& [_, cam] : cameraProxies_)
+    for (const auto& [_, cam] : registeredCameras_)
     {
         camProxies.push_back(cam);
     }
@@ -75,7 +79,7 @@ bool CameraManager::registerCamera(const std::shared_ptr<ICamera>& camera)
         return false;
 
 
-    const std::string& serial = camera->serialNumber();
+    const std::string& serial = camera->serial();
 
     bool success;
     {
@@ -90,22 +94,9 @@ bool CameraManager::registerCamera(const std::shared_ptr<ICamera>& camera)
 
     if (success)
     {
-        std::unique_lock lock(cameraProxiesMutex_);
-
-        auto it = cameraProxies_.find(serial);
-        if (it != cameraProxies_.end())
-            return true;
-
-        success = cameraProxies_.emplace(serial, 
-            std::make_shared<ICameraProxy>(camera)
-        ).second;
-    }
-
-    if (success)
-    {
         bindCameraMessages(camera);
         
-        publish(Message(MSG_CAM_MGR_REGISTER_CAM, SourceId::none(), { { CAM_SERIAL, serial } }));
+        publish(MessageBody(MSG_CAM_MGR_REGISTER_CAM, { { CAM_SERIAL, serial } }));
     }
 
     return success;
@@ -117,7 +108,7 @@ TaskResult CameraManager::unregisterCamera(const std::string& id)
 
     if (!camera)
     {
-        return { false, { "Camera not found", Log::Level::LVL_ERROR } };
+        return { false, { "Camera not found", Log::Level::ERR } };
 	}
 
     return camera->shutdown();
@@ -174,12 +165,6 @@ TaskResult CameraManager::doUnregisterCamera(const std::string& id)
         std::unique_lock lock(registeredCamerasMutex_);
 
         registeredCameras_.erase(id);
-    }
-
-    {
-        std::unique_lock lock(cameraProxiesMutex_);
-
-        cameraProxies_.erase(id);
     }
 
     return true;

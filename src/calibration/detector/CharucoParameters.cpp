@@ -2,7 +2,7 @@
 
 
 CharucoParameters::CharucoParameters(CharucoParameters::Geometry g)
-	: ArucoParameters(BoardPattern::CHARUCO),
+	: ArucoFamilyParameters(BoardPattern::CHARUCO),
 	geometry(std::move(g))
 {
 }

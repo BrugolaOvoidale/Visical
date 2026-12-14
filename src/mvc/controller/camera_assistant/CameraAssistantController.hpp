@@ -1,16 +1,13 @@
 #pragma once
-#include <message_bus/MessageDispatcherProxy.hpp>
 #include <camera/CameraState.hpp>
-#include "CameraAssistantControllerMessages.hpp"
 #include "../BaseController.hpp"
 
 
 // Forward declarations
-template<typename T>
-class MessageP;
-
+class Message;
 class MessageTask;
-class BaseControllerLogger;
+template<typename T> class MessageP;
+class ControllerLogger;
 class CameraManager;
 class CameraAssistantModel;
 class CameraAssistantView;
@@ -23,10 +20,9 @@ class ParameterEvent;
 /**
  * @brief Orchestrates the interaction between the Camera Assistant UI and the underlying hardware models.
  *
- * It inherits from BaseController for life-cycle management and MessageDispatcherProxy
- * to handle asynchronous communications.
+ * It inherits from BaseController for life-cycle management.
  */
-class CameraAssistantController : public BaseController, public MessageDispatcherProxy
+class CameraAssistantController : public BaseController 
 {
 public:
     //-----------------------------------------------------------------------------
@@ -37,7 +33,7 @@ public:
      * @brief Self-contained constructor.
      * @param logger Optional shared pointer to a logging utility.
      */
-    CameraAssistantController(const std::shared_ptr<BaseControllerLogger>& logger = nullptr);
+    CameraAssistantController(const std::shared_ptr<Logger>& logger = nullptr);
 
     /**
      * @brief Dependency injection constructor.
@@ -46,7 +42,7 @@ public:
      */
     CameraAssistantController(
         const std::shared_ptr<CameraManager>& cameraManager,
-        const std::shared_ptr<BaseControllerLogger>& logger = nullptr
+        const std::shared_ptr<Logger>& logger = nullptr
     );
 
     ~CameraAssistantController();
@@ -56,18 +52,18 @@ public:
     // Class operators
     //-----------------------------------------------------------------------------
 
-    /** @brief Tells the Model to shutdown.*/
-    void shutdown() override;
-
     /** @brief Show and restore focus on the GUI. */
     void OpenView();
 
+    /** @brief Returns the current cameras list. */
+    std::vector<std::string> getCamerasList() const;
+
 private:
     // Core initialization logic shared by constructors.
-    void init(
-        const std::shared_ptr<CameraManager>& cameraManager,
-        const std::shared_ptr<BaseControllerLogger>& logger
-    );
+    void init(const std::shared_ptr<CameraManager>& cameraManager);
+
+    // Gracefuly shutdown internal resources.
+    void shutdownImpl() override;
 
     // Refreshes the parameter list in the UI for the active camera.
     void RenderSelectedCameraParams();
@@ -81,17 +77,12 @@ private:
     //-----------------------------------------------------------------------------
 
     // Load settings file
-    void doLoadSettings();
     void LoadSettings();
     void OnLoadSettings(const wxCommandEvent& event);
 
     // Save settings to file
     void SaveSettings();
     void OnSaveSettings(const wxCommandEvent& event);
-
-    // Save settings to specific file
-    void SaveSettingsAs();
-    void OnSaveSettingsAs(const wxCommandEvent& event);
 
     // Changed global camera discovery behaviour
     void ChangeCamDiscoveryBehaviour(const wxCommandEvent& event);
@@ -115,7 +106,6 @@ private:
     void OnSaveCamerasToFile(const wxCommandEvent& event);
 
     // Catch camera clicked event
-    void CameraClicked(const wxCommandEvent& event);
     void OnCameraClicked(const wxCommandEvent& event);
 
     // Check camera status
@@ -125,6 +115,10 @@ private:
     // Connect camera
     void ConnectCamera(const wxCommandEvent& event);
     void OnConnectCamera(const wxCommandEvent& event);
+
+    // Connect camera
+    void ClearCamera(const wxCommandEvent& event);
+    void OnClearCamera(const wxCommandEvent& event);
 
     // Disconnect camera
     void DisconnectCamera(const wxCommandEvent& event);

@@ -21,6 +21,7 @@ static const wxString ICON_ERROR{ "resources/warning.gif" };
 static const wxString ICON_CHECK{ "resources/check.png" };
 static const wxString ICON_CONNECT{ "resources/connect.png" };
 static const wxString ICON_DISCONNECT{ "resources/disconnect.png" };
+static const wxString ICON_CLEAR{ "resources/broom.png" };
 
 static const wxString CHECKING_TAG{ "Checking..." };
 static const wxString UNKNOWN_TAG{ "UNKNOWN" };
@@ -35,6 +36,21 @@ static const wxString LIVE_ACQ_TAG{ "LIVE" };
 
 static const wxString METADATA_INTERFACE{ "Interface type" };
 
+static const wxBitmap& ConnectBitmap()
+{
+    static const wxBitmap bmp{
+        wxImage(ICON_CONNECT, wxBITMAP_TYPE_PNG).Rescale(18, 18, wxIMAGE_QUALITY_HIGH)
+    };
+    return bmp;
+}
+
+static const wxBitmap& DisconnectBitmap()
+{
+    static const wxBitmap bmp{
+        wxImage(ICON_DISCONNECT, wxBITMAP_TYPE_PNG).Rescale(18, 18, wxIMAGE_QUALITY_HIGH)
+    };
+    return bmp;
+}
 
 /////////////////////////////////////////////////////
 
@@ -43,13 +59,9 @@ CameraWidget::CameraWidget(
     const std::shared_ptr<ICameraInfo>& camera,
     const wxArrayString& camBehaviours)
     : BaseWidget(parent, true),
-    m_cameraId(camera->serialNumber()),
+    m_cameraId(camera->serial()),
     m_camBehaviours(camBehaviours)
 {
-    m_connectBitmap = wxImage(ICON_CONNECT, wxBITMAP_TYPE_PNG).Rescale(18, 18);
-
-    m_disconnectBitmap = wxImage(ICON_DISCONNECT, wxBITMAP_TYPE_PNG).Rescale(18, 18);
-
     Update(camera);
 }
 
@@ -57,7 +69,7 @@ CameraWidget::CameraWidget(
 
 void CameraWidget::Update(const std::shared_ptr<ICameraInfo>& camera)
 {
-    if (m_cameraId != camera->serialNumber())
+    if (m_cameraId != camera->serial())
         return;
 
     SetCameraState(camera->state());
@@ -139,7 +151,7 @@ bool CameraWidget::SelectBehaviour(const wxString& selBehaviour)
 
 const wxString& CameraWidget::GetSelectedBehaviour() const
 {
-    return m_interfaceTypeStr;
+    return m_currBehaviour;
 }
 
 void CameraWidget::SetInterfaceType(const wxString& interfaceType)
@@ -209,7 +221,7 @@ wxPanel* CameraWidget::CreateHeader()
 
 
     // Check button
-    wxBitmap checkBitmap = wxImage(ICON_CHECK, wxBITMAP_TYPE_PNG).Rescale(18, 18);
+    wxBitmap checkBitmap = wxImage(ICON_CHECK, wxBITMAP_TYPE_PNG).Rescale(18, 18, wxIMAGE_QUALITY_HIGH);
 
     m_checkButton = new wxBitmapButton(
         header,
@@ -225,14 +237,26 @@ wxPanel* CameraWidget::CreateHeader()
     // Connect button
     m_connectButton = new wxBitmapButton(
         header,
-        DelaySelect::ConnectBtn,
-        m_connectBitmap
+        wxID_ANY,
+        ConnectBitmap()
     );
     m_connectButton->SetMinSize(m_widgetPanel->FromDIP(m_connectButton->GetBestSize()));
     m_connectButton->Bind(wxEVT_BUTTON, &CameraWidget::OnConnectDisconnectCamera, this);
     BindSelectable(m_connectButton, true);
 
     headerSizer->Add(m_connectButton, 0, wxALIGN_CENTER_VERTICAL);
+
+    // Clear button
+    m_clearButton = new wxBitmapButton(
+        header,
+        wxID_ANY,
+        wxImage(ICON_CLEAR, wxBITMAP_TYPE_PNG).Rescale(18, 18, wxIMAGE_QUALITY_HIGH)
+    );
+    m_clearButton->SetMinSize(m_widgetPanel->FromDIP(m_clearButton->GetBestSize()));
+    m_clearButton->Bind(wxEVT_BUTTON, &CameraWidget::OnClearCamera, this);
+    BindSelectable(m_clearButton, true);
+
+    headerSizer->Add(m_clearButton, 0, wxALIGN_CENTER_VERTICAL);
 
 
     //
@@ -242,7 +266,7 @@ wxPanel* CameraWidget::CreateHeader()
     BindSelectable(behaviourTxt);
 
     m_behaviourChoice = new wxChoice(m_metadataPanel, wxID_ANY, wxDefaultPosition, wxDefaultSize, m_camBehaviours);
-    BindSelectable(behaviourTxt, true);
+    BindSelectable(m_behaviourChoice, true);
     m_behaviourChoice->Bind(wxEVT_CHOICE, &CameraWidget::OnChangeBehaviour, this);
 
 
@@ -274,6 +298,13 @@ void CameraWidget::InitializeImpl()
 
 void CameraWidget::SetDescriptionImpl()
 {
+}
+
+void CameraWidget::DoChangeColour(wxColour colour)
+{
+    BaseWidget::DoChangeColour(colour);
+
+    m_status->SetBackgroundColour(colour);
 }
 
 void CameraWidget::DoSetState()
@@ -364,7 +395,7 @@ void CameraWidget::UnknownState()
         m_status->Stop(); // Stop the animation
     }
 
-    m_connectButton->SetBitmap(m_connectBitmap);
+    m_connectButton->SetBitmap(ConnectBitmap());
     m_isDisconnectBitmap = false;
 
     m_checkButton->Enable();
@@ -378,7 +409,7 @@ void CameraWidget::BusyState(const wxString& statusTxtTag)
         m_status->Play(); // Start the animation
     }
 
-    m_connectButton->SetBitmap(m_connectBitmap);
+    m_connectButton->SetBitmap(ConnectBitmap());
     m_isDisconnectBitmap = false;
 
     m_checkButton->Disable();
@@ -394,7 +425,7 @@ void CameraWidget::NotDetectedState()
         m_status->Stop(); // Stop the animation
     }
 
-    m_connectButton->SetBitmap(m_connectBitmap);
+    m_connectButton->SetBitmap(ConnectBitmap());
     m_isDisconnectBitmap = false;
 
     m_checkButton->Enable();
@@ -410,7 +441,7 @@ void CameraWidget::DetectedState()
         m_status->Stop(); // Stop the animation
     }
 
-    m_connectButton->SetBitmap(m_connectBitmap);
+    m_connectButton->SetBitmap(ConnectBitmap());
     m_isDisconnectBitmap = false;
 
     m_checkButton->Enable();
@@ -426,7 +457,7 @@ void CameraWidget::IdleState()
         m_status->Stop(); // Stop the animation
     }
 
-    m_connectButton->SetBitmap(m_disconnectBitmap);
+    m_connectButton->SetBitmap(DisconnectBitmap());
     m_isDisconnectBitmap = true;
 
     m_checkButton->Enable();
@@ -442,7 +473,7 @@ void CameraWidget::GrabbingState()
         m_status->Play(); // Start the animation
     }
 
-    m_connectButton->SetBitmap(m_disconnectBitmap);
+    m_connectButton->SetBitmap(DisconnectBitmap());
     m_isDisconnectBitmap = true;
 
     m_checkButton->Disable();
@@ -451,20 +482,15 @@ void CameraWidget::GrabbingState()
     m_statusTxt->SetLabel(LIVE_ACQ_TAG);
 }
 
-void CameraWidget::OnSpecializedWidgetClick(wxMouseEvent& event)
+void CameraWidget::WidgetClickImpl(const wxMouseEvent& event)
 {
-    if (event.GetId() != DelaySelect::ConnectBtn)
-    {
-        // Let the parent know this camera was clicked
-        wxCommandEvent evt(GUI_SELECT_CAMERA, m_widgetPanel->GetId());
-        evt.SetClientData(wxUIntToPtr(GetWidgetId()));
-        evt.SetString(GetCameraId());
+    // Let the parent know this camera was clicked
+    wxCommandEvent evt(GUI_SELECT_CAMERA, m_widgetPanel->GetId());
+    evt.SetClientData(wxUIntToPtr(GetWidgetId()));
+    evt.SetString(GetCameraId());
 
-        // Send it to parent
-        ProcessEvent(evt);  // sends to this and upwards
-    }
-
-    event.Skip();
+    // Send it to parent
+    ProcessEvent(evt);  // sends to this and upwards
 }
 
 void CameraWidget::OnCheckCamera(wxCommandEvent& event)
@@ -497,14 +523,15 @@ void CameraWidget::OnConnectDisconnectCamera(wxCommandEvent& event)
     // Send it to parent
     ProcessEvent(evt);         // sends to this and upwards
 
+    event.Skip();
+}
 
-    // Let the parent know this camera was clicked
-    wxCommandEvent evtSelect(GUI_SELECT_CAMERA, m_widgetPanel->GetId());
-    evt.SetClientData(wxUIntToPtr(GetWidgetId()));
-    evtSelect.SetString(GetCameraId());
+void CameraWidget::OnClearCamera(wxCommandEvent& event)
+{
+    wxCommandEvent evt(GUI_CLEAR_CAMERA, m_widgetPanel->GetId());
+    evt.SetString(GetCameraId());
 
-    // Send it to parent
-    ProcessEvent(evtSelect);  // sends to this and upwards
+    ProcessEvent(evt);
 
     event.Skip();
 }

@@ -5,15 +5,12 @@ UiTickProxy::UiTickProxy(std::function<void(void)> cb)
     : callback_(std::move(cb)),
     timer_(this)
 {
-    Bind(wxEVT_TIMER, &UiTickProxy::OnTimer, this);
 }
 
 UiTickProxy::~UiTickProxy()
 {
-    timer_.Stop();
+    Stop();
     
-    Unbind(wxEVT_TIMER, &UiTickProxy::OnTimer, this);
-
     callback_ = nullptr;
 }
 
@@ -21,6 +18,11 @@ UiTickProxy::~UiTickProxy()
 
 void UiTickProxy::Start(int intervalMs)
 {
+    if (!timer_.IsRunning())
+    {
+        Bind(wxEVT_TIMER, &UiTickProxy::OnTimer, this);
+    }
+
     timer_.Start(intervalMs);
 }
 
@@ -31,6 +33,8 @@ bool UiTickProxy::IsRunning() const
 
 void UiTickProxy::Stop()
 {
+    Unbind(wxEVT_TIMER, &UiTickProxy::OnTimer, this);
+
     timer_.Stop();
 }
 

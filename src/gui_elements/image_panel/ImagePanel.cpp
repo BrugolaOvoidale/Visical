@@ -4,8 +4,14 @@
 #include "PixelEvent.hpp"
 
 
-ImagePanel::ImagePanel(wxWindow* parent)
-    : wxPanel(parent),
+ImagePanel::ImagePanel(
+    wxWindow* parent,
+    wxWindowID winid,
+    const wxPoint& pos,
+    const wxSize& size,
+    long style,
+    const wxString& name)
+    : wxPanel(parent, winid, pos, size, style, name),
     m_displayMode(FIT_ASPECT_RATIO),
     m_currDisplayMode(FIT_ASPECT_RATIO),
     m_scale(1.0),
@@ -15,7 +21,7 @@ ImagePanel::ImagePanel(wxWindow* parent)
 {
     SetBackgroundStyle(wxBG_STYLE_PAINT);
 
-    m_pixelTooltip = new PersistentToolTip(this, wxEmptyString);
+    m_pixelTooltip = new PersistentToolTip(this, wxEmptyString, true);
 
     Bind(wxEVT_PAINT, &ImagePanel::OnPaint, this);
     Bind(wxEVT_SIZE, &ImagePanel::OnSize, this);
@@ -47,13 +53,22 @@ void ImagePanel::UnsetPixelToolTip()
 
 void ImagePanel::ClearDisplay()
 {
-    m_image = wxImage();
-    m_partImage = wxImage();
+    if (m_image.IsOk())
+        m_image.Clear();
+
+    if (m_partImage.IsOk())
+        m_partImage.Clear();
+
     m_cachedBitmap = wxBitmap();
+
     m_bitmapOffset = wxPoint(0, 0);
+
     m_scale = 1.0;
+
     m_currDisplayMode = m_displayMode;
+
     m_dragging = false;
+
     Refresh();
 }
 
@@ -295,6 +310,7 @@ void ImagePanel::OnMouseMotion(wxMouseEvent& event)
 
     PixelEvent hoverEvent(GUI_CTRL_HOVER_PIXEL, GetId());
     hoverEvent.SetPixel(imgX, imgY);
+    hoverEvent.SetString(GetName());
     ProcessEvent(hoverEvent);
 }
 

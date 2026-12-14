@@ -1,7 +1,7 @@
 #ifdef WITH_GENICAM
 #pragma once
 #include <arv.h>
-#include "../../ICamera.hpp"
+#include <camera/ICamera.hpp>
 
 
 /**
@@ -40,7 +40,7 @@ private:
 
     TaskResult connectCamera() override;
 
-    TaskResult loadCameraParams(std::vector<std::shared_ptr<Parameter>>& features) override;
+    TaskResultP<std::vector<std::shared_ptr<ParameterInfo>>> loadCameraParams() override;
 
     TaskResult disconnectCamera() override;
 
@@ -56,54 +56,36 @@ private:
 
     TaskResultP<std::shared_ptr<const CvImage>> acquireFrame(int timeout) override;
 
+    void releaseHandles();
+
     TaskResult setStringParameter(
         const std::string& key,
+        const std::string& categoryId,
         const std::string& value
     ) override;
 
     TaskResult setIntParameter(
         const std::string& key,
+        const std::string& categoryId,
         int value
     ) override;
 
     TaskResult setDoubleParameter(
         const std::string& key,
+        const std::string& categoryId,
         double value
     ) override;
 
     TaskResult setBoolParameter(
         const std::string& key,
+        const std::string& categoryId,
         bool value
     ) override;
 
-    TaskResult executeCommand(
-        const std::string& key
+    TaskResult executeCommandSDK(
+        const std::string& key,
+        const std::string& categoryId
     ) override;
-
-    // Maps an Aravis Node type to the internal DataType enum.
-    DataType getFeatureType(ArvGcNode* node);
-
-    // Maps GenICam access rights (RW, RO, WO) to internal AccessMode.
-    AccessMode getAccessMode(ArvGcFeatureNode* node);
-
-    // Maps GenICam visibility (Beginner, Expert, Guru) to internal VisibilityLevel.
-    VisibilityLevel getVisibility(ArvGcFeatureNode* node);
-
-    /**
-     * @brief Recursively traverses the GenICam category tree to find features.
-     * @param[out] features List to populate with found parameters.
-     * @param genicam Pointer to the Aravis GenICam object.
-     * @param featureName Name of the current node.
-     * @param parentCategory String path of the parent category for logging/grouping.
-     * @param[out] logs Collection of logs for recording discovery issues.
-     */
-    void listAllFeatures(
-        std::vector<std::shared_ptr<Parameter>>& features,
-        ArvGc* genicam,
-        const char* featureName,
-        const char* parentCategory,
-        std::vector<Log>& logs
-    );
 
 private:
     // High-level Aravis camera control.

@@ -1,0 +1,9 @@
+{
+    "auto_calibration_on_new_dataset": false,
+    "calibration_params_path": "config/multi_camera_calibration/calibration_params.json",
+    "draw_WCS": false,
+    "draw_board": false,
+    "draw_marks": false,
+    "entry_plugins_path": "config/multi_camera_calibration/entry_plugins.json",
+    "sequence_plugins_path": "config/multi_camera_calibration/sequence_plugins.json"
+}

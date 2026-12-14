@@ -41,6 +41,9 @@ public:
         const std::unordered_map<std::string, std::shared_ptr<PluginResult>>& producersResults = {}
     ) const;
 
+    /** @brief Validates that the plugin's parameters are within logical bounds. */
+    virtual void validateParameters() const = 0;
+
 protected:
     // Protected constructor to ensure instantiation via factory methods or subclasses.
     PluginBase(
@@ -61,9 +64,6 @@ protected:
         const T& object,
         const std::unordered_map<std::string, std::shared_ptr<PluginResult>>& producersResults = {}
     ) const = 0;
-
-    /** @brief Validates that the plugin's parameters are within logical bounds. */
-    virtual void validateParameters() const = 0;
 
     /** @brief Returns a result indicating a processing error occurred. */
     std::shared_ptr<PluginResult> executionFailed(const std::string& message) const;

@@ -1,23 +1,19 @@
 #pragma once
-#include <message_bus/MessageDispatcherProxy.hpp>
 #include "../BaseController.hpp"
+#include <message_bus/MessageDispatcherProxy.hpp>
+#include <shared_object/SharedObject.hpp>
+#include <mvc/model/detection_calibration/common/Rig.hpp>
 
 
 // Forward declarations
-class BaseControllerLogger;
+class ControllerLogger;
 class CameraManager;
-class wxCommandEvent;
-class wxCloseEvent;
-class ParameterEvent;
-class ParameterChangedEvent;
-class SetupPage;
-class CalibrationPage;
 class CalibrationWorkflowView;
-class DetectionController;
-class CalibrationController;
-class SetupModel;
-class BaseUtility;
-class CalibrationWorkflowSettings;
+class SetupController;
+class MonocularController;
+class MultiCameraController;
+class wxCommandEvent;
+
 
 
 /**
@@ -42,8 +38,9 @@ public:
      * @throws std::invalid_argument if cameraManager is nullptr.
      */
     CalibrationWorkflow(
+        CalibrationWorkflowView* view,
         const std::shared_ptr<CameraManager>& cameraManager,
-        const std::shared_ptr<BaseControllerLogger>& logger = nullptr
+        const std::shared_ptr<Logger>& logger = nullptr
     );
 
     ~CalibrationWorkflow();
@@ -53,104 +50,55 @@ public:
     // Class operators
     //-----------------------------------------------------------------------------
 
-    /** @brief Gracefuly shutdown internal resources.*/
-    void shutdown();
-
     /**
-     * @brief Notifies the workflow that a camera is now available.
-     * @param cameraId Unique identifier of the connected camera.
+     * @brief Externally set the current rig.
+     * @param camerasIds Unique identifiers of the cameras.
      */
-    void notifyCameraConnection(const std::string& cameraId);
-
-    /**
-     * @brief Notifies the workflow that a camera has been closed.
-     * @param cameraId Unique identifier of the disconnected camera.
-     */
-    void notifyCameraDisconnection(const std::string& cameraId);
+    void setRig(const std::vector<std::string>& camerasIds);
 
 private:
     // Internal initialization routine called by the constructor.
-    void init(
-        const std::shared_ptr<CameraManager>& cameraManager,
-        const std::shared_ptr<BaseControllerLogger>& logger = nullptr
-    );
+    void init(const std::shared_ptr<CameraManager>& cameraManager);
 
-    // Refreshes parameters from the settings/model into the UI views.
-    void ReloadParameters();
+    // Gracefuly shutdown internal resources.
+    void shutdownImpl() override;
+
+    // 
+    void RigTypeChanged();
+
 
     //-----------------------------------------------------------------------------
-    // View events
+    // Messages
     //-----------------------------------------------------------------------------
 
-    // Close app
-    void CloseApp();
-    void OnCloseApp(const wxCommandEvent& event);
+    //
+    bool EditedCameraId(const wxCommandEvent& event);
+    void OnEditedCameraId(wxCommandEvent& event);
 
-    // Load Settings
-    void doLoadSettings();
-    void LoadSettings();
-    void OnLoadSettings(const wxCommandEvent& event);
+    //
+    bool RemoveCamera(const wxCommandEvent& event);
+    void OnRemoveCamera(wxCommandEvent& event);
 
-    // Save Settings
-    void doSaveModelConfigFile(const std::string& filePath);
-    void SaveSettings();
-    void OnSaveSettings(const wxCommandEvent& event);
+    //
+    bool RigTypeChanged(const wxCommandEvent& event);
+    void OnRigTypeChanged(wxCommandEvent& event);
 
-    // Load Model config File
-    void doLoadModelConfigFile(const std::string& filePath);
-    void LoadModelConfigFile();
-    void OnLoadModelConfigFile(const wxCommandEvent& event);
 
-    // Save Calib config File
-    void SaveModelConfigFile();
-    void OnSaveModelConfigFile(const wxCommandEvent& event);
+    //-----------------------------------------------------------------------------
+    // Messages
+    //-----------------------------------------------------------------------------
 
-    // Accept current detected boards as calibration dataset
-    void AcceptDataset();
-    void OnAcceptDataset(const wxCommandEvent&);
-
-    // Open Camera Assistant frame
-    void OpenCameraAssistant();
-    void OnOpenCameraAssistant(const wxCommandEvent&);
-
-    // Show debug frame
-    void ShowDebugFrame(const wxCommandEvent& event);
-    void OnShowDebugFrame(const wxCommandEvent& event);
-
-    // Parameter edited
-    void EditParam(const ParameterChangedEvent& event);
-    void OnEditParam(ParameterChangedEvent& event);
-
-    // Parameter reset
-    void ResetParam(const ParameterEvent& event);
-    void OnResetParam(ParameterEvent& event);
-
-    // Automatic mode
-    void AutomaticMode(const wxCommandEvent& event);
-    void OnAutomaticMode(const wxCommandEvent& event);
-
-    // From hardware mode
-    void FromHardwareMode(const wxCommandEvent& event);
-    void OnFromHardwareMode(const wxCommandEvent& event);
-
-    // Free mode
-    void FreeMode(const wxCommandEvent& event);
-    void OnFreeMode(const wxCommandEvent& event);
+    //
+    void onRigChanged(const Message& message);
 
 private:
-    SetupPage* setupView_;
-
-    CalibrationPage* calibView_;
-
     CalibrationWorkflowView* view_;
 
-    std::unique_ptr<DetectionController> detController_;
+    std::unique_ptr<SetupController> setupController_;
 
-    std::unique_ptr<CalibrationController> calibController_;
+    std::unique_ptr<MonocularController> monocularController_;
 
-    std::shared_ptr<SetupModel> model_;
+    std::unique_ptr<MultiCameraController> multiCameraController_;
 
-    std::unique_ptr<BaseUtility> utils_;
-
-    std::unique_ptr<CalibrationWorkflowSettings> settings_;
+    std::unique_ptr<SharedObject<Rig>> rig_;
 };

@@ -4,14 +4,13 @@
 #include <camera/ICameraMessages.hpp>
 #include <camera/ICameraInfo.hpp>
 #include <camera_manager/CameraManager.hpp>
-#include <message_logger/MessageLogger.hpp>
+#include <mvc/controller/ControllerLogger.hpp>
 #include <parameter/ParameterDefs.hpp>
 #include <gui_elements/parameter/ParameterWidgetEvents.hpp>
 #include <mvc/view/camera_assistant/CameraAssistantViewEvents.hpp>
 #include <mvc/view/camera_assistant/camera/CameraWidgetEvents.hpp>
 #include "CameraAssistantUtility.hpp"
 #include "CameraAssistantControllerSettings.hpp"
-#include "../BaseControllerLogger.hpp"
 
 
 /////////////////////////////////////////////////////
@@ -21,43 +20,48 @@ static const wxString CAM_PARAM_CAT_ALL{ "All" };
 /////////////////////////////////////////////////////
 
 
-CameraAssistantController::CameraAssistantController(const std::shared_ptr<BaseControllerLogger>& logger)
+CameraAssistantController::CameraAssistantController(const std::shared_ptr<Logger>& logger)
 	: BaseController(logger)
 {
-	init(std::make_shared<CameraManager>(), logger);
+	init(std::make_shared<CameraManager>());
 }
 
 CameraAssistantController::CameraAssistantController(
     const std::shared_ptr<CameraManager>& cameraManager,
-    const std::shared_ptr<BaseControllerLogger>& logger)
+    const std::shared_ptr<Logger>& logger)
     : BaseController(logger)
 {
-    init(cameraManager, logger);
+    init(cameraManager);
 }
 
 CameraAssistantController::~CameraAssistantController() = default;
 
 //////////////////////////////////////////////////////////////////////////
 
-void CameraAssistantController::shutdown()
-{
-    model_->shutdown();
-
-	view_->Close(true);
-}
-
 void CameraAssistantController::OpenView()
 {
     view_->Open();
 }
 
+std::vector<std::string> CameraAssistantController::getCamerasList() const
+{
+	const std::vector<CameraAssistantModel::CameraDescriptorInfo> list = model_->getAllCameras();
+	std::vector<std::string> cameraIds;
+	cameraIds.reserve(list.size());
+
+    for (const auto& cam : list)
+    {
+        cameraIds.push_back(cam.camInfo->serial());
+	}
+
+	return cameraIds;
+}
+
 //////////////////////////////////////////////////////////////////////////
 
-void CameraAssistantController::init(
-    const std::shared_ptr<CameraManager>& cameraManager,
-    const std::shared_ptr<BaseControllerLogger>& logger)
+void CameraAssistantController::init(const std::shared_ptr<CameraManager>& cameraManager)
 {
-    model_ = std::make_unique<CameraAssistantModel>(cameraManager, std::static_pointer_cast<MessageLogger>(logger));
+    model_ = std::make_unique<CameraAssistantModel>(cameraManager, std::static_pointer_cast<MessageLogger>(getLogger()));
 
     view_ = new CameraAssistantView("Camera Assistant", false);
 
@@ -86,7 +90,7 @@ void CameraAssistantController::init(
 
     // Settings
     {
-        doLoadSettings();
+        LoadSettings();
     }
 
 
@@ -107,7 +111,6 @@ void CameraAssistantController::init(
     // View bindings
     view_->Bind(GUI_CAM_ASSIST_LOAD_SETTINGS, &CameraAssistantController::OnLoadSettings, this);
     view_->Bind(GUI_CAM_ASSIST_SAVE_SETTINGS, &CameraAssistantController::OnSaveSettings, this);
-    view_->Bind(GUI_CAM_ASSIST_SAVE_SETTINGS_AS, &CameraAssistantController::OnSaveSettingsAs, this);
     view_->Bind(GUI_CHANGE_DISCOVERY_BEHAVIOUR, &CameraAssistantController::OnChangeCamDiscoveryBehaviour, this);
     view_->Bind(GUI_LOAD_CAMERAS_FILE, &CameraAssistantController::OnLoadCamerasFromFile, this);
     view_->Bind(GUI_SAVE_CAMERAS_FILE, &CameraAssistantController::OnSaveCamerasToFile, this);
@@ -115,6 +118,7 @@ void CameraAssistantController::init(
     view_->Bind(GUI_DISCOVER_INTERFACE, &CameraAssistantController::OnDiscoverInterface, this);
     view_->Bind(GUI_CHECK_CAMERA, &CameraAssistantController::OnCheckCamera, this);
     view_->Bind(GUI_CONNECT_CAMERA, &CameraAssistantController::OnConnectCamera, this);
+    view_->Bind(GUI_CLEAR_CAMERA, &CameraAssistantController::OnClearCamera, this);
     view_->Bind(GUI_DISCONNECT_CAMERA, &CameraAssistantController::OnDisconnectCamera, this);
     view_->Bind(GUI_SELECT_CAMERA, &CameraAssistantController::OnCameraClicked, this);
     view_->Bind(GUI_CHANGE_BEHAVIOUR, &CameraAssistantController::OnChangeCameraBehaviour, this);
@@ -140,21 +144,40 @@ void CameraAssistantController::init(
     }
 }
 
+void CameraAssistantController::shutdownImpl()
+{
+    model_->unsubscribe(MSG_CAM_ASSIST_AUTO_DISCOVERY, &CameraAssistantController::onCameraEnumerated, this);
+    model_->unsubscribe(MSG_CAM_ASSIST_DISCOVER_INTERFACE, &CameraAssistantController::onCameraEnumerated, this);
+    model_->unsubscribe(MSG_CAM_ASSIST_LOAD_CAM_FROM_CONFIG, &CameraAssistantController::onCameraLoad, this);
+    model_->unsubscribe(MSG_CAM_ASSIST_CHECK_CAMERA, &CameraAssistantController::onCameraCheck, this);
+    model_->unsubscribe(MSG_CAM_ASSIST_CONNECT_CAMERA_SUCCESS, &CameraAssistantController::onCameraConnectionSuccess, this);
+    model_->unsubscribe(MSG_CAM_ASSIST_CONNECT_CAMERA_FAIL, &CameraAssistantController::onCameraConnectionFail, this);
+    model_->unsubscribe(MSG_CAM_ASSIST_DISCONNECT_CAMERA, &CameraAssistantController::onCameraDisconnection, this);
+    model_->unsubscribe(MSG_CAM_ASSIST_CAM_START_LIVE, &CameraAssistantController::onCameraStartLive, this);
+    model_->unsubscribe(MSG_CAM_ASSIST_CAM_STOP_LIVE, &CameraAssistantController::onCameraStopLive, this);
+    model_->unsubscribe(MSG_CAM_ASSIST_REGISTER_CAM, &CameraAssistantController::onRegisterCamera, this);
+    model_->unsubscribe(MSG_CAM_ASSIST_UNREGISTER_CAM, &CameraAssistantController::onUnregisterCamera, this);
+
+    model_->shutdown();
+
+    view_->Close(true);
+}
+
 //
-void CameraAssistantController::doLoadSettings()
+void CameraAssistantController::LoadSettings()
 {
     // Settings
     {
         TaskResult res = settings_->loadSettings();
 
-        UpdateLogs(res.takeLogs());
+        updateLogs(res.takeLogs());
     }
 
     //
     {
-        TaskResultP<CameraAssistantUtility::Config> loadRes = CameraAssistantUtility::loadCameraAssistantConfig(settings_->getSettingsPath());
+        TaskResultP<CameraAssistantUtility::Config> loadRes = CameraAssistantUtility::loadCameraAssistantConfig(settings_->settingsPath());
 
-        UpdateLogs(loadRes.takeLogs());
+        updateLogs(loadRes.takeLogs());
 
         if (loadRes.isSuccess())
         {
@@ -183,21 +206,6 @@ void CameraAssistantController::doLoadSettings()
     }
 }
 
-void CameraAssistantController::LoadSettings()
-{
-    wxString message = "Open .json File";
-    wxString wildCard = "JSON files (*.json)|*.json";
-
-    const std::optional<wxString> filePath = view_->OpenFileDialog(message, wildCard);
-    if (!filePath.has_value())
-        return; // user canceled dialog
-
-
-    settings_->setSettingsPath(filePath.value().ToStdString());
-
-    doLoadSettings();
-}
-
 void CameraAssistantController::OnLoadSettings(const wxCommandEvent& event)
 {
     LoadSettings();
@@ -212,33 +220,12 @@ void CameraAssistantController::SaveSettings()
         UtilityFunctions::stringFromEnum<CameraAssistantView::Source>(view_->GetCameraSource()).value()
     );
 
-    UpdateLogs(res.takeLogs());
+    updateLogs(res.takeLogs());
 }
 
 void CameraAssistantController::OnSaveSettings(const wxCommandEvent& event)
 {
     SaveSettings();
-}
-
-//
-void CameraAssistantController::SaveSettingsAs()
-{
-    wxString message = "Save .json File";
-    wxString wildCard = "JSON files (*.json)|*.json";
-
-    const std::optional<wxString> filePath = view_->SaveFileDialog(message, wildCard);
-    if (!filePath.has_value())
-        return; // user canceled dialog
-
-
-    settings_->setSettingsPath(filePath.value().ToStdString());
-
-    SaveSettings();
-}
-
-void CameraAssistantController::OnSaveSettingsAs(const wxCommandEvent& event)
-{
-    SaveSettingsAs();
 }
 
 //
@@ -291,7 +278,7 @@ void CameraAssistantController::doLoadCamerasFromFile(const std::string& filePat
 {
     TaskResultP<std::vector<CameraAssistantModel::CameraDTO>> loadRes = CameraAssistantUtility::loadCamerasConfig(filePath);
 
-    UpdateLogs(loadRes.takeLogs());
+    updateLogs(loadRes.takeLogs());
 
     if (loadRes.isSuccess())
     {
@@ -312,7 +299,7 @@ void CameraAssistantController::LoadCamerasFromFile()
     if (!filePath.has_value())
         return; // user canceled dialog
 
-    doLoadCamerasFromFile(filePath.value().ToStdString());
+    doLoadCamerasFromFile(filePath->ToStdString());
 }
 
 void CameraAssistantController::OnLoadCamerasFromFile(const wxCommandEvent& event)
@@ -330,12 +317,12 @@ void CameraAssistantController::SaveCamerasToFile()
     if (!filePath.has_value())
         return; // user canceled dialog
 
-    const wxString filePath_value = filePath.value();
+    const wxString& filePath_value = filePath.value();
     const std::string filePath_str = filePath_value.ToStdString();
 
     TaskResult saveRes = CameraAssistantUtility::saveCamerasConfig(filePath_str, model_->getAllCameras());
 
-    UpdateLogs(saveRes.takeLogs());
+    updateLogs(saveRes.takeLogs());
 }
 
 void CameraAssistantController::OnSaveCamerasToFile(const wxCommandEvent& event)
@@ -348,54 +335,53 @@ void CameraAssistantController::RenderSelectedCameraParams()
 {
     std::optional<wxString> wxCameraId = view_->GetSelectedCamera();
     if (!wxCameraId.has_value())
+    {
+        ClearCameraParams();
+
         return;
+    }
 
     const std::string cameraId = wxCameraId.value().ToStdString();
 
 
-    std::shared_ptr<ICameraInfo> cam = model_->getCamera(cameraId);
-    if (!cam)
+    std::optional<CameraAssistantModel::CameraDescriptorInfo> camDescr = model_->getCamera(cameraId);
+    if (!camDescr.has_value())
     {
-        UpdateLogs("There is no camera with id:" + cameraId);
+        updateLogs("There is no camera with id:" + cameraId);
         
         ClearCameraParams();
 
         return;
     }
 
-    if (!cam->isConnected())
-    {
-        ClearCameraParams();
-
-        return;
-    }
-    else if (cam->disconnectionRequested())
-    {
-        ClearCameraParams();
-
-        return;
-    }
+    std::shared_ptr<ICameraInfo> cam = camDescr->camInfo;
 
     view_->SetUiState(CameraAssistantView::UiState::LOADING_CAMERA_PARAMETERS);
 
     // Prepare all UI data
+    std::shared_ptr<ParameterOwnerInfo> camParamOwner = cam->getParameterOwnerView();
+
     std::vector<wxString> categories;
     categories.push_back(CAM_PARAM_CAT_ALL);
-    for (const auto& c : cam->getAllCategories()) categories.push_back(c);
+    for (const auto& c : camParamOwner->getAllCategories()) categories.push_back(c);
 
     std::vector<wxString> visibilities;
-    for (const auto& v : cam->getAllVisibilityLevels())
+    for (const auto& v : camParamOwner->getAllVisibilityLevels())
         visibilities.push_back(UtilityFunctions::stringFromEnum(v).value());
 
     std::vector<std::shared_ptr<ParameterInfo>> advParams =
-        cam->getFilteredParams(std::nullopt, VisibilityLevel::ADVANCED);
-
-    std::vector<std::shared_ptr<ParameterInfo>> basicParams =
-        cam->getFilteredParams(std::nullopt, VisibilityLevel::BASIC);
+        camParamOwner->getFilteredParams(std::nullopt, VisibilityLevel::ADVANCED);
 
     view_->Freeze();
 
-    view_->SetParameters(std::move(advParams));
+    view_->SetParameters(advParams);
+    for (const auto& p : advParams)
+    {
+        const std::string pName = p->name();
+        const std::string pCat = p->category();
+
+        view_->MarkParameterAsDirty(pName, pCat, camParamOwner->isParameterDirty(pName, pCat));
+    }
 
     view_->SetCategories(std::move(categories));
     view_->SelectCategory(CAM_PARAM_CAT_ALL);
@@ -418,29 +404,9 @@ void CameraAssistantController::ClearCameraParams()
     view_->SetParamsPersistence(false);
 }
 
-void CameraAssistantController::CameraClicked(const wxCommandEvent& event)
-{
-	const wxString& cameraId = event.GetString();
-
-    if (cameraId.IsEmpty())
-        return;
-
-    // Deselect
-    if (view_->GetSelectedCamera() == cameraId)
-    {
-        ClearCameraParams();
-
-        return;
-    }
-
-    view_->SelectCamera(cameraId);
-
-    RenderSelectedCameraParams();
-}
-
 void CameraAssistantController::OnCameraClicked(const wxCommandEvent& event)
 {
-    CameraClicked(event);
+    RenderSelectedCameraParams();
 }
 
 //
@@ -459,7 +425,7 @@ void CameraAssistantController::CheckCamera(const wxCommandEvent& event)
     }
 
     if (res.hasLog())
-        UpdateLogs(res.takeLogs());
+        updateLogs(res.takeLogs());
 }
 
 void CameraAssistantController::OnCheckCamera(const wxCommandEvent& event)
@@ -483,12 +449,30 @@ void CameraAssistantController::ConnectCamera(const wxCommandEvent& event)
     }
 
     if (res.hasLog())
-        UpdateLogs(res.takeLogs());
+        updateLogs(res.takeLogs());
 }
 
 void CameraAssistantController::OnConnectCamera(const wxCommandEvent& event)
 {
     ConnectCamera(event);
+}
+
+//
+void CameraAssistantController::ClearCamera(const wxCommandEvent& event)
+{
+    const wxString& wxCameraId = event.GetString();
+
+    if (wxCameraId.IsEmpty())
+        return;
+
+    TaskResult res = model_->clearCamera(wxCameraId.ToStdString());
+
+    updateLogs(res.takeLogs());
+}
+
+void CameraAssistantController::OnClearCamera(const wxCommandEvent& event)
+{
+    ClearCamera(event);
 }
 
 //
@@ -507,7 +491,7 @@ void CameraAssistantController::DisconnectCamera(const wxCommandEvent& event)
     }
 
     if (res.hasLog())
-        UpdateLogs(res.takeLogs());
+        updateLogs(res.takeLogs());
 }
 
 void CameraAssistantController::OnDisconnectCamera(const wxCommandEvent& event)
@@ -530,7 +514,7 @@ void CameraAssistantController::ChangeCameraBehaviour(const wxCommandEvent& even
     );
 
     if (!setRes)
-        UpdateLogs("Camera Id " + cameraId + " does not exists");
+        updateLogs("Camera Id " + cameraId + " does not exists");
 }
 
 void CameraAssistantController::OnChangeCameraBehaviour(const wxCommandEvent& event)
@@ -547,24 +531,20 @@ void CameraAssistantController::ChangeCategory(const wxCommandEvent& event)
 
     const std::string cameraId = wxCameraId.value().ToStdString();
 
-    std::shared_ptr<ICameraInfo> cam = model_->getCamera(cameraId);
-    if (!cam)
+    std::optional<CameraAssistantModel::CameraDescriptorInfo> camDescr = model_->getCamera(cameraId);
+    if (!camDescr.has_value())
     {
-        UpdateLogs("There is no camera with id: " + cameraId);
+        updateLogs("There is no camera with id: " + cameraId);
 
         ClearCameraParams();
 
         return;
     }
 
-    if (!cam->isConnected())
-    {
-        ClearCameraParams();
-
-        return;
-    }
+    std::shared_ptr<ICameraInfo> cam = camDescr->camInfo;
 
     const std::string categoryId = event.GetString().ToStdString();
+    std::shared_ptr<ParameterOwnerInfo> camParamOwner = cam->getParameterOwnerView();
 
     view_->SetUiState(CameraAssistantView::UiState::LOADING_CAMERA_PARAMETERS);
 
@@ -573,7 +553,7 @@ void CameraAssistantController::ChangeCategory(const wxCommandEvent& event)
     std::vector<std::shared_ptr<ParameterInfo>> params;
     if (categoryId == CAM_PARAM_CAT_ALL)
     {
-        params = cam->getFilteredParams(
+        params = camParamOwner->getFilteredParams(
             std::nullopt,
             UtilityFunctions::enumFromString<VisibilityLevel>(view_->GetSelectedVisibility().ToStdString()).value(),
             true
@@ -581,7 +561,7 @@ void CameraAssistantController::ChangeCategory(const wxCommandEvent& event)
     }
     else
     {
-        params = cam->getFilteredParams(
+        params = camParamOwner->getFilteredParams(
             categoryId,
             UtilityFunctions::enumFromString<VisibilityLevel>(view_->GetSelectedVisibility().ToStdString()).value(),
             true
@@ -611,23 +591,18 @@ void CameraAssistantController::ChangeVisibility(const wxCommandEvent& event)
 
     const VisibilityLevel visibilityMode = UtilityFunctions::enumFromString<VisibilityLevel>(event.GetString().ToStdString()).value();
 
-    std::shared_ptr<ICameraInfo> cam = model_->getCamera(cameraId);
-    if (!cam)
+    std::optional<CameraAssistantModel::CameraDescriptorInfo> camDescr = model_->getCamera(cameraId);
+    if (!camDescr.has_value())
     {
-        UpdateLogs("There is no camera with id: " + cameraId);
+        updateLogs("There is no camera with id: " + cameraId);
 
         ClearCameraParams();
 
         return;
     }
 
-    if (!cam->isConnected())
-    {
-        ClearCameraParams();
-
-        return;
-    }
-
+    std::shared_ptr<ICameraInfo> cam = camDescr->camInfo;
+    std::shared_ptr<ParameterOwnerInfo> camParamOwner = cam->getParameterOwnerView();
 
     view_->SetUiState(CameraAssistantView::UiState::LOADING_CAMERA_PARAMETERS);
 
@@ -637,7 +612,7 @@ void CameraAssistantController::ChangeVisibility(const wxCommandEvent& event)
     const wxString& selCategory = view_->GetSelectedCategory();
     if (selCategory == CAM_PARAM_CAT_ALL)
     {
-        params = cam->getFilteredParams(
+        params = camParamOwner->getFilteredParams(
             std::nullopt,
             visibilityMode,
             true
@@ -645,7 +620,7 @@ void CameraAssistantController::ChangeVisibility(const wxCommandEvent& event)
     }
     else
     {
-        params = cam->getFilteredParams(
+        params = camParamOwner->getFilteredParams(
             selCategory.ToStdString(),
             visibilityMode,
             true
@@ -676,7 +651,7 @@ void CameraAssistantController::ChangeParamsPersitence(const wxCommandEvent& eve
         static_cast<bool>(event.GetInt())
     );
 
-    UpdateLogs(res.takeLogs());
+    updateLogs(res.takeLogs());
 }
 
 void CameraAssistantController::OnChangeParamsPersitence(const wxCommandEvent& event)
@@ -743,17 +718,20 @@ void CameraAssistantController::SetParameter(const ParameterChangedEvent& event)
         );
     }
 
-    std::shared_ptr<ICameraInfo> cam = model_->getCamera(cameraId);
-    if (cam)
+    std::optional<CameraAssistantModel::CameraDescriptorInfo> camDescr = model_->getCamera(cameraId);
+    if (camDescr.has_value())
     {
+        std::shared_ptr<ICameraInfo> cam = camDescr->camInfo;
+        std::shared_ptr<ParameterOwnerInfo> camParamOwner = cam->getParameterOwnerView();
+
         if (!res.isSuccess())
         {
             view_->UpdateParameter(
-                cam->getParameter(parameterId, categoryId)
+                camParamOwner->getParameter(parameterId, categoryId)
             );
         }
 
-        view_->MarkParameterAsDirty(parameterId, categoryId, cam->isParameterDirty(parameterId, categoryId));
+        view_->MarkParameterAsDirty(parameterId, categoryId, camParamOwner->isParameterDirty(parameterId, categoryId));
     }
 }
 
@@ -777,18 +755,21 @@ void CameraAssistantController::ResetParameter(const ParameterEvent& event)
 
     if (resetRes.isSuccess())
     {
-        std::shared_ptr<ICameraInfo> cam = model_->getCamera(cameraId);
-        if (cam)
+        std::optional<CameraAssistantModel::CameraDescriptorInfo> camDescr = model_->getCamera(cameraId);
+        if (camDescr.has_value())
         {
+            std::shared_ptr<ICameraInfo> cam = camDescr->camInfo;
+            std::shared_ptr<ParameterOwnerInfo> camParamOwner = cam->getParameterOwnerView();
+
             view_->UpdateParameter(
-                cam->getParameter(parameterId, categoryId)
+                camParamOwner->getParameter(parameterId, categoryId)
             );
 
-            view_->MarkParameterAsDirty(parameterId, categoryId, cam->isParameterDirty(parameterId, categoryId));
+            view_->MarkParameterAsDirty(parameterId, categoryId, camParamOwner->isParameterDirty(parameterId, categoryId));
         }
     }
 
-    UpdateLogs(resetRes.takeLogs());
+    updateLogs(resetRes.takeLogs());
 }
 
 void CameraAssistantController::OnResetParameter(const ParameterEvent& event)
@@ -799,20 +780,22 @@ void CameraAssistantController::OnResetParameter(const ParameterEvent& event)
 //
 void CameraAssistantController::cameraEnumerated(const MessageTask& message)
 {
-    switch (message.status())
+    const MessageTaskBody& body = message.body();
+
+    switch (body.status())
     {
-    case MessageTask::TaskStatus::REJECTED:
-    case MessageTask::TaskStatus::PENDING:
-    case MessageTask::TaskStatus::STARTED:
+    case MessageTaskBody::TaskStatus::REJECTED:
+    case MessageTaskBody::TaskStatus::PENDING:
+    case MessageTaskBody::TaskStatus::STARTED:
         break;
 
-    case MessageTask::TaskStatus::SUCCESS:
-    case MessageTask::TaskStatus::FAIL:
+    case MessageTaskBody::TaskStatus::SUCCESS:
+    case MessageTaskBody::TaskStatus::FAIL:
         view_->SetUiState(CameraAssistantView::UiState::IDLE);
         break;
     }
 
-    UpdateLogsMessage(message);
+    updateLogsMessage(message);
 }
 
 void CameraAssistantController::onCameraEnumerated(const MessageTask& message)
@@ -825,20 +808,22 @@ void CameraAssistantController::onCameraEnumerated(const MessageTask& message)
 //
 void CameraAssistantController::cameraLoad(const MessageTask& message)
 {
-    switch (message.status())
+    const MessageTaskBody& body = message.body();
+
+    switch (body.status())
     {
-    case MessageTask::TaskStatus::REJECTED:
-    case MessageTask::TaskStatus::PENDING:
-    case MessageTask::TaskStatus::STARTED:
+    case MessageTaskBody::TaskStatus::REJECTED:
+    case MessageTaskBody::TaskStatus::PENDING:
+    case MessageTaskBody::TaskStatus::STARTED:
         break;
 
-    case MessageTask::TaskStatus::SUCCESS:
-    case MessageTask::TaskStatus::FAIL:
+    case MessageTaskBody::TaskStatus::SUCCESS:
+    case MessageTaskBody::TaskStatus::FAIL:
         view_->SetUiState(CameraAssistantView::UiState::IDLE);
         break;
     }
 
-    UpdateLogsMessage(message);
+    updateLogsMessage(message);
 }
 
 void CameraAssistantController::onCameraLoad(const MessageTask& message)
@@ -851,16 +836,16 @@ void CameraAssistantController::onCameraLoad(const MessageTask& message)
 //
 void CameraAssistantController::cameraCheck(const MessageP<CameraState>& message)
 {
-    const std::string cameraId = message.context().getAttribute<std::string>(CAM_SERIAL);
+    const std::string cameraId = message.body().context().getAttribute<std::string>(CAM_SERIAL);
 
-    std::shared_ptr<ICameraInfo> camInfo = model_->getCamera(cameraId);
-    if (camInfo)
+    std::optional<CameraAssistantModel::CameraDescriptorInfo> camDescr = model_->getCamera(cameraId);
+    if (camDescr.has_value())
     {
         view_->SetCameraOperation(cameraId, CameraWidget::Operation::NONE);
-        view_->UpdateCamera(camInfo);
+        view_->UpdateCamera(camDescr->camInfo);
     }
 
-    UpdateLogsMessage(message);
+    updateLogsMessage(message);
 }
 
 void CameraAssistantController::onCameraCheck(const MessageP<CameraState>& message)
@@ -873,20 +858,18 @@ void CameraAssistantController::onCameraCheck(const MessageP<CameraState>& messa
 //
 void CameraAssistantController::cameraConnectionSuccess(const Message& message)
 {
-    const std::string cameraId = message.context().getAttribute<std::string>(CAM_SERIAL);
+    const std::string cameraId = message.body().context().getAttribute<std::string>(CAM_SERIAL);
 
-    std::shared_ptr<ICameraInfo> camInfo = model_->getCamera(cameraId);
-    if (camInfo)
+    std::optional<CameraAssistantModel::CameraDescriptorInfo> camDescr = model_->getCamera(cameraId);
+    if (camDescr.has_value())
     {
         view_->SetCameraOperation(cameraId, CameraWidget::Operation::NONE);
-        view_->UpdateCamera(camInfo);
+        view_->UpdateCamera(camDescr->camInfo);
 
         RenderSelectedCameraParams();
-
-        publish(Message(MSG_CAM_ASSIST_CAMERA_CONNECTED, SourceId::none(), { {CAM_SERIAL, cameraId} }));
     }
 
-    UpdateLogsMessage(message);
+    updateLogsMessage(message);
 }
 
 void CameraAssistantController::onCameraConnectionSuccess(const Message& message)
@@ -899,16 +882,16 @@ void CameraAssistantController::onCameraConnectionSuccess(const Message& message
 //
 void CameraAssistantController::cameraConnectionFail(const Message& message)
 {
-    const std::string cameraId = message.context().getAttribute<std::string>(CAM_SERIAL);
+    const std::string cameraId = message.body().context().getAttribute<std::string>(CAM_SERIAL);
 
-    std::shared_ptr<ICameraInfo> camInfo = model_->getCamera(cameraId);
-    if (camInfo)
+    std::optional<CameraAssistantModel::CameraDescriptorInfo> camDescr = model_->getCamera(cameraId);
+    if (camDescr.has_value())
     {
         view_->SetCameraOperation(cameraId, CameraWidget::Operation::NONE);
-        view_->UpdateCamera(camInfo);
+        view_->UpdateCamera(camDescr->camInfo);
     }
 
-    UpdateLogsMessage(message);
+    updateLogsMessage(message);
 }
 
 void CameraAssistantController::onCameraConnectionFail(const Message& message)
@@ -921,18 +904,16 @@ void CameraAssistantController::onCameraConnectionFail(const Message& message)
 //
 void CameraAssistantController::cameraDisconnection(const Message& message)
 {
-    const std::string cameraId = message.context().getAttribute<std::string>(CAM_SERIAL);
+    const std::string cameraId = message.body().context().getAttribute<std::string>(CAM_SERIAL);
 
-    std::shared_ptr<ICameraInfo> camInfo = model_->getCamera(cameraId);
-    if (camInfo)
+    std::optional<CameraAssistantModel::CameraDescriptorInfo> camDescr = model_->getCamera(cameraId);
+    if (camDescr.has_value())
     {
         view_->SetCameraOperation(cameraId, CameraWidget::Operation::NONE);
-        view_->UpdateCamera(camInfo);
+        view_->UpdateCamera(camDescr->camInfo);
     }
 
-    UpdateLogsMessage(message);
-
-    publish(Message(MSG_CAM_ASSIST_CAMERA_DISCONNECTED, SourceId::none(), { {CAM_SERIAL, cameraId } }));
+    updateLogsMessage(message);
 }
 
 void CameraAssistantController::onCameraDisconnection(const Message& message)
@@ -945,15 +926,15 @@ void CameraAssistantController::onCameraDisconnection(const Message& message)
 //
 void CameraAssistantController::cameraStartLive(const Message& message)
 {
-    const std::string cameraId = message.context().getAttribute<std::string>(CAM_SERIAL);
+    const std::string cameraId = message.body().context().getAttribute<std::string>(CAM_SERIAL);
 
-    std::shared_ptr<ICameraInfo> camInfo = model_->getCamera(cameraId);
-    if (camInfo)
+    std::optional<CameraAssistantModel::CameraDescriptorInfo> camDescr = model_->getCamera(cameraId);
+    if (camDescr.has_value())
     {
-        view_->UpdateCamera(camInfo);
+        view_->UpdateCamera(camDescr->camInfo);
     }
 
-    UpdateLogsMessage(message);
+    updateLogsMessage(message);
 }
 
 void CameraAssistantController::onCameraStartLive(const Message& message)
@@ -966,15 +947,15 @@ void CameraAssistantController::onCameraStartLive(const Message& message)
 //
 void CameraAssistantController::cameraStopLive(const Message& message)
 {
-    const std::string cameraId = message.context().getAttribute<std::string>(CAM_SERIAL);
+    const std::string cameraId = message.body().context().getAttribute<std::string>(CAM_SERIAL);
 
-    std::shared_ptr<ICameraInfo> camInfo = model_->getCamera(cameraId);
-    if (camInfo)
+    std::optional<CameraAssistantModel::CameraDescriptorInfo> camDescr = model_->getCamera(cameraId);
+    if (camDescr.has_value())
     {
-        view_->UpdateCamera(camInfo);
+        view_->UpdateCamera(camDescr->camInfo);
     }
 
-    UpdateLogsMessage(message);
+    updateLogsMessage(message);
 }
 
 void CameraAssistantController::onCameraStopLive(const Message& message)
@@ -987,24 +968,31 @@ void CameraAssistantController::onCameraStopLive(const Message& message)
 //
 void CameraAssistantController::registerCamera(const Message& message)
 {
-    const std::string cameraId = message.context().getAttribute<std::string>(CAM_SERIAL);
+    const std::string cameraId = message.body().context().getAttribute<std::string>(CAM_SERIAL);
 
-    std::shared_ptr<ICameraInfo> cam = model_->getCamera(cameraId);
-    if (!cam)
+    std::optional<CameraAssistantModel::CameraDescriptorInfo> camDescr = model_->getCamera(cameraId);
+    if (!camDescr.has_value())
     {
-        UpdateLogs("There is no camera with id:" + cameraId);
+        updateLogs("There is no camera with id:" + cameraId);
     }
     else
     {
+        CameraAssistantModel::CameraDescriptorInfo camDescrValue = camDescr.value();
+
         wxArrayString choices;
 		choices.reserve(CAM_BEHAVIOURS.size());
 
         for (const auto& i : CAM_BEHAVIOURS) choices.push_back(UtilityFunctions::stringFromEnum<CameraAssistantModel::CameraBehaviour>(i).value());
 
-        view_->AppendCamera(cam, choices);
+        view_->AppendCamera(camDescrValue.camInfo, choices);
+
+        view_->SelectCameraBehaviour(
+            cameraId,
+            UtilityFunctions::stringFromEnum<CameraAssistantModel::CameraBehaviour>(camDescrValue.behaviour).value()
+        );
     }
 
-    UpdateLogsMessage(message);
+    updateLogsMessage(message);
 }
 
 void CameraAssistantController::onRegisterCamera(const Message& message)
@@ -1017,7 +1005,7 @@ void CameraAssistantController::onRegisterCamera(const Message& message)
 //
 void CameraAssistantController::unregisterCamera(const Message& message)
 {
-    const std::string cameraId = message.context().getAttribute<std::string>(CAM_SERIAL);
+    const std::string cameraId = message.body().context().getAttribute<std::string>(CAM_SERIAL);
 
     if (view_->GetSelectedCamera() == cameraId)
     {
@@ -1028,7 +1016,7 @@ void CameraAssistantController::unregisterCamera(const Message& message)
 
     view_->RemoveCamera(cameraId);
 
-    UpdateLogsMessage(message);
+    updateLogsMessage(message);
 }
 
 void CameraAssistantController::onUnregisterCamera(const Message& message)

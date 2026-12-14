@@ -1,538 +1,319 @@
 #include "CalibrationWorkflow.hpp"
-#include <mvc/model/detection_calibration/SharedCameraIntrinsics.hpp>
-#include <mvc/model/detection_calibration/setup/SetupModel.hpp>
+#include <wx/app.h>
+#include <camera_manager/CameraManager.hpp>
+#include <calibration/CameraIntrinsics.hpp>
+#include <calibration/detector/ChessboardParameters.hpp>
 #include <mvc/view/detection_calibration/CalibrationWorkflowView.hpp>
-#include <mvc/view/detection_calibration/CalibrationWorkflowViewEvents.hpp>
 #include <mvc/view/detection_calibration/setup/SetupPage.hpp>
-#include <mvc/view/detection_calibration/setup/SetupPageEvents.hpp>
-#include <mvc/view/detection_calibration/detection/DetectionPage.hpp>
-#include <mvc/view/detection_calibration/detection/DetectionPageEvents.hpp>
-#include <gui_elements/parameter/ParameterWidgetEvents.hpp>
-#include "CalibrationWorkflowSettings.hpp"
-#include "calibration/CameraIntrinsics.hpp"
-#include "detection/DetectionController.hpp"
-#include "calibration/CalibrationController.hpp"
-#include "CalibrationWorkflowMessages.hpp"
-#include "../BaseUtility.hpp"
+#include <mvc/view/detection_calibration/setup/rig/RigPanel.hpp>
+#include <mvc/view/detection_calibration/setup/rig/RigPanelEvents.hpp>
+#include <mvc/view/detection_calibration/setup/rig/RigCameraWidgetEvents.hpp>
+#include <mvc/view/detection_calibration/monocular/MonocularPage.hpp>
+#include <mvc/view/detection_calibration/common/cameras_panel/CamerasPanel.hpp>
+#include <mvc/view/detection_calibration/monocular/detection/DetectionPage.hpp>
+#include <mvc/view/detection_calibration/monocular/detection/setup/DetectionSetupEvents.hpp>
+#include <mvc/view/detection_calibration/monocular/detection/operation/DetectionOperation.hpp>
+#include <mvc/view/detection_calibration/monocular/detection/operation/DetectionDatasetPanel.hpp>
+#include <mvc/view/detection_calibration/multi_camera/MultiCameraPage.hpp>
+#include <mvc/model/detection_calibration/common/BoardGeometryConfiguration.hpp>
+#include "setup/SetupController.hpp"
+#include "monocular/MonocularController.hpp"
+#include "multi_camera/MultiCameraController.hpp"
 
 
 CalibrationWorkflow::CalibrationWorkflow(
+    CalibrationWorkflowView* view,
     const std::shared_ptr<CameraManager>& cameraManager,
-    const std::shared_ptr<BaseControllerLogger>& logger)
+    const std::shared_ptr<Logger>& logger)
     : BaseController(logger)
 {
-    init(cameraManager, logger);
+    if (!view)
+        throw std::invalid_argument("view is nullptr");
+
+    if (!cameraManager)
+        throw std::invalid_argument("cameraManager is nullptr");
+
+    view_ = view;
+
+    init(cameraManager);
 }
 
 CalibrationWorkflow::~CalibrationWorkflow() = default;
 
 /////////////////////////////////////////////////////
 
-void CalibrationWorkflow::shutdown()
+void CalibrationWorkflow::setRig(const std::vector<std::string>& camerasIds)
 {
-    detController_->shutdown();
-
-    calibController_->shutdown();
-
-    view_->Close(true);
-}
-
-void CalibrationWorkflow::notifyCameraConnection(const std::string& cameraId)
-{
-    detController_->notifyCameraConnection(cameraId);
-}
-
-void CalibrationWorkflow::notifyCameraDisconnection(const std::string& cameraId)
-{
-    detController_->notifyCameraDisconnection(cameraId);
+    setupController_->setRig(camerasIds);
 }
 
 /////////////////////////////////////////////////////
 
-void CalibrationWorkflow::init(
-    const std::shared_ptr<CameraManager>& cameraManager,
-    const std::shared_ptr<BaseControllerLogger>& logger)
+void CalibrationWorkflow::init(const std::shared_ptr<CameraManager>& cameraManager)
 {
-    if (!cameraManager)
-        throw std::invalid_argument("cameraManager is nullptr");
-    
-    model_ = SetupModel::create();
-    model_->freeMode();
+    rig_ = std::make_unique<SharedObject<Rig>>(
+        Rig::multi(
+            "cam_0",
+            { 
+                { "cam_0", CameraIntrinsics::automatic(100, 100, DistortionModel::Type::STANDARD) },
+                { "cam_1", CameraIntrinsics::automatic(100, 100, DistortionModel::Type::STANDARD) }
+            }
+        )
+    );
 
-    settings_ = std::make_unique<CalibrationWorkflowSettings>();
+    // Messages
+    rig_->subscribe(MSG_OBJECT_CHANGED, &CalibrationWorkflow::onRigChanged, this);
 
-    view_ = new CalibrationWorkflowView("Visical");
+    RigTypeChanged();
 
-    setupView_ = view_->GetSetupPage();
-
-    DetectionPage* detView = view_->GetDetectionPage();
-
-    calibView_ = view_->GetCalibrationPage();
-
-    // Event bindings
-    setupView_->Bind(GUI_SETUP_LOAD_CONFIG, &CalibrationWorkflow::OnLoadSettings, this);
-    setupView_->Bind(GUI_SETUP_SAVE_CONFIG, &CalibrationWorkflow::OnSaveSettings, this);
-    setupView_->Bind(GUI_SETUP_LOAD_MODEL_PARAMS, &CalibrationWorkflow::OnLoadModelConfigFile, this);
-    setupView_->Bind(GUI_SETUP_SAVE_MODEL_PARAMS, &CalibrationWorkflow::OnSaveModelConfigFile, this);
-    setupView_->Bind(GUI_SET_PARAM_VALUE, &CalibrationWorkflow::OnEditParam, this);
-    setupView_->Bind(GUI_RESET_PARAM, &CalibrationWorkflow::OnResetParam, this);
-    setupView_->Bind(GUI_AUTOMATIC_MODE, &CalibrationWorkflow::OnAutomaticMode, this);
-    setupView_->Bind(GUI_FROM_HARDWARE_MODE, &CalibrationWorkflow::OnFromHardwareMode, this);
-    setupView_->Bind(GUI_FREE_MODE, &CalibrationWorkflow::OnFreeMode, this);
-
-    detView->Bind(GUI_ACCEPT_DATASET, &CalibrationWorkflow::OnAcceptDataset, this);
-    detView->Bind(GUI_CAMERA_ASSISTANT, &CalibrationWorkflow::OnOpenCameraAssistant, this);
-
-    view_->Bind(GUI_DEBUG_FRAME, &CalibrationWorkflow::OnShowDebugFrame, this);
-    view_->Bind(GUI_CLOSE_APP, &CalibrationWorkflow::OnCloseApp, this);
-
-    detController_ = std::make_unique<DetectionController>(
-        detView,
+    multiCameraController_ = std::make_unique<MultiCameraController>(
+        view_->GetMultiCameraPage(),
         cameraManager,
-        model_->getCamIntrinsics(),
-        logger
+        *rig_,
+        getLogger()
     );
 
-    calibController_ = std::make_unique<CalibrationController>(
-        calibView_,
-        model_->getCamIntrinsics(),
-        logger
+    SetupPage* setupPage = view_->GetSetupPage();
+
+    setupController_ = std::make_unique<SetupController>(
+        setupPage,
+        *rig_,
+        getLogger()
     );
 
-    {
-        doLoadSettings();
-    }
-}
+    setupPage->Bind(GUI_EDIT_CAMERA_ID, &CalibrationWorkflow::OnEditedCameraId, this);
+    setupPage->Bind(GUI_REMOVE_CAMERA_ON_RIG, &CalibrationWorkflow::OnRemoveCamera, this);
+    setupPage->Bind(GUI_CHANGE_RIG_TYPE, &CalibrationWorkflow::OnRigTypeChanged, this);
 
-void CalibrationWorkflow::ReloadParameters()
-{
-    // Setup
-    {
-        const std::vector<std::shared_ptr<ParameterInfo>> params = model_->getCamIntrinsicsParameters();
-
-        setupView_->SetParameters(params, SetupPage::ParameterLocation::CAMERA_INTRINSICS);
-
-        for (const auto& p : params)
-        {
-            const std::string& pName = p->name();
-            const std::string& pCat = p->category();
-
-            setupView_->MarkParameterAsDirty(pName, pCat, model_->isParameterDirty(pName, pCat));
-        }
-    }
-
-    // Distortion model
-    {
-        const std::vector<std::shared_ptr<ParameterInfo>> params = model_->getDistortionModelParameters();
-
-        setupView_->SetParameters(params, SetupPage::ParameterLocation::DISTORTION_MODEL);
-    
-        for (const auto& p : params)
-        {
-            const std::string& pName = p->name();
-            const std::string& pCat = p->category();
-
-            setupView_->MarkParameterAsDirty(pName, pCat, model_->isParameterDirty(pName, pCat));
-        }
-    }
-
-    // Camera matrix
-    {
-        const std::vector<std::shared_ptr<ParameterInfo>> params = model_->getCamMatrixParameters();
-
-        setupView_->SetParameters(params, SetupPage::ParameterLocation::CAMERA_MATRIX);
-    
-        for (const auto& p : params)
-        {
-            const std::string& pName = p->name();
-            const std::string& pCat = p->category();
-
-            setupView_->MarkParameterAsDirty(pName, pCat, model_->isParameterDirty(pName, pCat));
-        }
-    }
-
-}
-
-//
-void CalibrationWorkflow::CloseApp()
-{
-    publish(Message(MSG_CLOSE_APP));
-}
-
-void CalibrationWorkflow::OnCloseApp(const wxCommandEvent& event)
-{
-    if(!view_->AskYesNo("Do you want to quit?"))
-    {
-        return;
-    }
-
-    CloseApp();
-}
-
-//
-void CalibrationWorkflow::doLoadSettings()
-{    
-    TaskResultP<CalibrationWorkflowSettings::Loaded> res = settings_->loadSettings();
-
-    UpdateLogs(res.takeLogs());
-
-    if (!res.isSuccess())
-        return;
-
-    doLoadModelConfigFile(settings_->getModelParamsPath());
-    
-    switch (res.getPayload().calibMode)
-    {
-        case CameraIntrinsics::Mode::AUTOMATIC:
-            model_->automaticMode();
-            setupView_->AutomaticMode();
-            break;
-
-        case CameraIntrinsics::Mode::FROM_HARDWARE:
-            model_->fromHardwareMode();
-            setupView_->FromHardwareMode();
-            break;
-
-        case CameraIntrinsics::Mode::FREE:
-            model_->freeMode();
-            setupView_->FreeMode();
-            break;
-    }
-
-    ReloadParameters();
-}
-
-void CalibrationWorkflow::LoadSettings()
-{
-    wxString message = "Open .json File";
-    wxString wildCard = "JSON files (*.json;*.txt)|*.json;*.txt";
-
-    std::optional<wxString> wxFilePath = view_->OpenFileDialog(message, wildCard);
-    if (!wxFilePath.has_value())
-        return; // user canceled save dialog
-
-
-    settings_->setSettingsPath(wxFilePath.value().ToStdString());
-
-    doLoadSettings();
-}
-
-void CalibrationWorkflow::OnLoadSettings(const wxCommandEvent& event)
-{
-    LoadSettings();
-}
-
-//
-void CalibrationWorkflow::SaveSettings()
-{
-    wxString message = "Save .json File";
-    wxString wildCard = "JSON files (*.json;*.txt)|*.json;*.txt";
-
-    std::optional<wxString> wxFilePath = view_->SaveFileDialog(message, wildCard);
-    if (!wxFilePath.has_value())
-        return; // user canceled save dialog
-
-    const std::string filePath = wxFilePath.value().ToStdString();
-
-    settings_->setSettingsPath(filePath);
-
-    TaskResult res = settings_->saveSettings(model_->getCamIntrinsics()->get()->mode());
-
-    doSaveModelConfigFile(settings_->getModelParamsPath());
-
-    UpdateLogs(res.takeLogs());
-}
-
-void CalibrationWorkflow::OnSaveSettings(const wxCommandEvent& event)
-{
-    SaveSettings();
-}
-
-//
-void CalibrationWorkflow::doLoadModelConfigFile(const std::string& filePath)
-{
-    TaskResultP<std::vector<ParameterOwner::DTO>> res = utils_->loadModelParams(filePath);
-
-    if (res.isSuccess())
-    {
-        settings_->setModelParamsPath(filePath);
-
-        TaskResult setRes = model_->setParameters(res.takePayload());
-
-        model_->saveParameters();
-
-        ReloadParameters();
-
-        UpdateLogs(setRes.takeLogs());
-    }
-
-    UpdateLogs(res.takeLogs());
-}
-
-void CalibrationWorkflow::LoadModelConfigFile()
-{
-    wxString message = "Open .json File";
-    wxString wildCard = "JSON files (*.json;*.txt)|*.json;*.txt";
-
-    std::optional<wxString> wxFilePath = view_->OpenFileDialog(message, wildCard);
-    if (!wxFilePath.has_value())
-        return; // user canceled save dialog
-
-    doLoadModelConfigFile(wxFilePath.value().ToStdString());
-}
-
-void CalibrationWorkflow::OnLoadModelConfigFile(const wxCommandEvent& event)
-{
-    LoadModelConfigFile();
-}
-
-//
-void CalibrationWorkflow::doSaveModelConfigFile(const std::string& filePath)
-{
-    TaskResult res = utils_->saveModelParams(filePath, model_->getFilteredParams());
-
-    if (res.isSuccess())
-    {
-        model_->saveParameters();
-
-        settings_->setModelParamsPath(filePath);
-
-        ReloadParameters();
-    }
-
-    UpdateLogs(res.takeLogs());
-}
-
-void CalibrationWorkflow::SaveModelConfigFile()
-{
-    wxString message = "Save .json File";
-    wxString wildCard = "JSON files (*.json;*.txt)|*.json;*.txt";
-
-    std::optional<wxString> wxFilePath = view_->SaveFileDialog(message, wildCard);
-    if (!wxFilePath.has_value())
-        return; // user canceled save dialog
-
-    doSaveModelConfigFile(wxFilePath.value().ToStdString());
-}
-
-void CalibrationWorkflow::OnSaveModelConfigFile(const wxCommandEvent& event)
-{
-    SaveModelConfigFile();
-}
-
-//
-void CalibrationWorkflow::AcceptDataset()
-{
-    const bool accepted = calibController_->setWorkingDataset(
-        detController_->getDetectedBoards()
+    monocularController_ = std::make_unique<MonocularController>(
+        view_->GetMonocularPage(),
+        cameraManager,
+        *rig_,
+        getLogger()
     );
-
-    if (accepted)
-        view_->GoToPage(wxStaticCast(calibView_, wxWindow));
 }
 
-void CalibrationWorkflow::OnAcceptDataset(const wxCommandEvent& event)
+void CalibrationWorkflow::shutdownImpl()
 {
-    AcceptDataset();
+    rig_->unsubscribe(MSG_OBJECT_CHANGED, &CalibrationWorkflow::onRigChanged, this);
+
+    setupController_->shutdown();
+
+    monocularController_->shutdown();
+
+    multiCameraController_->shutdown();
 }
 
-//
-void CalibrationWorkflow::OpenCameraAssistant()
+void CalibrationWorkflow::RigTypeChanged()
 {
-    publish(Message(MSG_OPEN_CAMERA_ASSISTANT));
-}
+    const Rig rig = rig_->get();
 
-void CalibrationWorkflow::OnOpenCameraAssistant(const wxCommandEvent&)
-{
-    OpenCameraAssistant();
-}
+    CamerasPanel* camerasPanel = view_->GetMonocularPage()->GetDetectionPage()->GetDetectionOperation()->GetCamerasPanel();
 
-//
-void CalibrationWorkflow::ShowDebugFrame(const wxCommandEvent& event)
-{
-    publish(Message(MSG_OPEN_DEBUG_LOGS));
-}
+    const wxString selCamera = camerasPanel->GetSelectedCamera();
+    camerasPanel->RemoveAllCameras();
+    camerasPanel->RemoveAllImageDisplay();
 
-void CalibrationWorkflow::OnShowDebugFrame(const wxCommandEvent& event)
-{
-    ShowDebugFrame(event);
-}
+    std::vector<std::string> cameras = rig.camerasIds();
 
-//
-void CalibrationWorkflow::EditParam(const ParameterChangedEvent& event)
-{
-    const ParameterChangedEvent::Value& value = event.GetValue();
-    const std::string parameterId = event.GetParameterId().ToStdString();
-    const std::string categoryId = event.GetCategoryId().ToStdString();
-
-    std::shared_ptr<ParameterInfo> param = model_->getParameter(parameterId, categoryId);
-    if (!param) return;
-
-    TaskResult setRes;
-    if (auto* stringVal = std::get_if<wxString>(&value))
+    for (const auto& c : cameras)
     {
-        setRes = model_->setParameter(
-            parameterId,
-            categoryId,
-            (*stringVal).ToStdString()
-        );
+        camerasPanel->AddCamera(c);
     }
-    else if (auto* intVal = std::get_if<int>(&value))
+
+    camerasPanel->SelectCamera(rig.referenceCameraId());
+    camerasPanel->AddImageDisplay(rig.referenceCameraId());
+    camerasPanel->UseImageDisplay(rig.referenceCameraId());
+
+    if (rig.type() == Rig::Type::MONOCULAR)
     {
-        setRes = model_->setParameter(
-            parameterId,
-            categoryId,
-            *intVal
-        );
-    }
-    else if (auto* doubleVal = std::get_if<double>(&value))
-    {
-        setRes = model_->setParameter(
-            parameterId,
-            categoryId,
-            *doubleVal
-        );
-    }
-    else if (auto* boolVal = std::get_if<bool>(&value))
-    {
-        setRes = model_->setParameter(
-            parameterId,
-            categoryId,
-            *boolVal
+        view_->DisablePage(
+            view_->GetMultiCameraPage(),
+            "Multi-camera calibration is disabled in Monocular mode."
         );
     }
     else
     {
-        setRes = model_->executeCommand(
-            parameterId,
-            categoryId
-        );
+        view_->EnablePage(view_->GetMultiCameraPage());
+
+        for (const auto& id : cameras)
+        {
+            if (id == selCamera)
+            {
+                camerasPanel->SelectCamera(selCamera);
+                camerasPanel->UseImageDisplay(selCamera);
+
+                break;
+            }
+        }
     }
 
-    if (!setRes.isSuccess())
-    {
-        setupView_->UpdateParameter(param);
-    }
-    else
-    {
-        setupView_->SetParameters(
-            model_->getDistortionModelParameters(), SetupPage::ParameterLocation::DISTORTION_MODEL
-        );
-
-        setupView_->MarkParameterAsDirty(parameterId, categoryId, model_->isParameterDirty(parameterId, categoryId));
-    }
-}
-
-void CalibrationWorkflow::OnEditParam(ParameterChangedEvent& event)
-{
-    EditParam(event);
-
-    event.Skip();
+    camerasPanel->RefreshDisplay();
 }
 
 //
-void CalibrationWorkflow::ResetParam(const ParameterEvent& event)
+bool CalibrationWorkflow::EditedCameraId(const wxCommandEvent& event)
 {
-    const std::string parameterId = event.GetParameterId().ToStdString();
-    const std::string categoryId = event.GetCategoryId().ToStdString();
+    DetectionOperation* detectionOperation = view_->GetMonocularPage()->
+        GetDetectionPage()->
+        GetDetectionOperation();
 
-    std::shared_ptr<ParameterInfo> param = model_->getParameter(parameterId, categoryId);
-    if (!param) return;
+    const DetectionDatasetPanel::DatasetStatus& datasetStatus = detectionOperation->
+        GetDatasetPanel()->
+        GetDatasetStatus();
 
-    TaskResult resetRes = model_->resetParameter(parameterId, categoryId);
+    if (datasetStatus.total == 0)
+        return true;
 
-    if (resetRes.isSuccess())
+    RigPanel* rigPanel = view_->GetSetupPage()->GetRigPanel();
+
+    const wxString detectionCamera = detectionOperation->
+        GetCamerasPanel()->
+        GetSelectedCamera();
+
+    std::vector<wxString> wxCameras = rigPanel->GetCameras();
+
+    const bool found = std::find(wxCameras.begin(), wxCameras.end(), detectionCamera) != wxCameras.end();
+
+    if (found)
+        return true;
+
+    const bool answer = view_->AskYesNo(
+        wxString::Format(
+            "Camera %s currently has an active monocular session. "
+            "Removing it from the rig will discard its session in memory.\n"
+            "Are you sure?",
+            detectionCamera
+    ));
+
+    if (!answer)
     {
-        setupView_->UpdateParameter(param);
+        const wxString& newCameraId = event.GetString();
 
-        setupView_->SetParameters(
-            model_->getDistortionModelParameters(), SetupPage::ParameterLocation::DISTORTION_MODEL
-        );
+        for (size_t i = 0; i < wxCameras.size(); ++i)
+        {
+            if (wxCameras[i] == newCameraId)
+            {
+                wxCameras[i] = detectionCamera;
 
-        setupView_->MarkParameterAsDirty(parameterId, categoryId, model_->isParameterDirty(parameterId, categoryId));
+                break;
+            }
+        }
+
+        wxTheApp->CallAfter([rigPanel, wxCameras = std::move(wxCameras)]() {
+            const wxString refCamera = rigPanel->GetReferenceCamera();
+
+            rigPanel->SetCameras(wxCameras);
+            rigPanel->SetReferenceCamera(refCamera);
+            });
     }
 
-    UpdateLogs(resetRes.getLogs());
+    return answer;
 }
 
-void CalibrationWorkflow::OnResetParam(ParameterEvent& event)
+void CalibrationWorkflow::OnEditedCameraId(wxCommandEvent& event)
 {
-    ResetParam(event);
-    event.Skip();
+    const bool shouldSkip = EditedCameraId(event);
+
+    if (shouldSkip)
+        event.Skip();
 }
 
 //
-void CalibrationWorkflow::AutomaticMode(const wxCommandEvent& event)
+bool CalibrationWorkflow::RemoveCamera(const wxCommandEvent& event)
 {
-    TaskResult res = model_->automaticMode();
+    DetectionOperation* detectionOperation = view_->GetMonocularPage()->
+        GetDetectionPage()->
+        GetDetectionOperation();
 
-    if (res.isSuccess())
-    {
-        setupView_->SetParameters(
-            model_->getCamIntrinsicsParameters(), SetupPage::ParameterLocation::CAMERA_INTRINSICS
-        );
+    const DetectionDatasetPanel::DatasetStatus& datasetStatus = detectionOperation->
+        GetDatasetPanel()->
+        GetDatasetStatus();
 
-        setupView_->SetParameters(
-            model_->getDistortionModelParameters(), SetupPage::ParameterLocation::DISTORTION_MODEL
-        );
-    }
+    if (datasetStatus.total == 0)
+        return true;
 
-    UpdateLogs(res.getLogs());
+    const wxString detectionCamera = detectionOperation->
+        GetCamerasPanel()->
+        GetSelectedCamera();
+    const wxString& toRemoveCamera = event.GetString();
+
+    if (detectionCamera != toRemoveCamera)
+        return true;
+
+    const bool answer = view_->AskYesNo(
+        wxString::Format(
+            "Camera %s currently has an active monocular session. "
+            "Removing it from the rig will discard its session in memory.\n"
+            "Are you sure?",
+            detectionCamera
+    ));
+
+    return answer;
 }
 
-void CalibrationWorkflow::OnAutomaticMode(const wxCommandEvent& event)
+void CalibrationWorkflow::OnRemoveCamera(wxCommandEvent& event)
 {
-    AutomaticMode(event);
-}
+    const bool shouldSkip = RemoveCamera(event);
 
-//
-void CalibrationWorkflow::FromHardwareMode(const wxCommandEvent& event)
-{
-    TaskResult res = model_->fromHardwareMode();
-
-    if (res.isSuccess())
-    {
-        setupView_->SetParameters(
-            model_->getCamIntrinsicsParameters(), SetupPage::ParameterLocation::CAMERA_INTRINSICS
-        );
-
-        setupView_->SetParameters(
-            model_->getDistortionModelParameters(), SetupPage::ParameterLocation::DISTORTION_MODEL
-        );
-    }
-
-    UpdateLogs(res.getLogs());
-}
-
-void CalibrationWorkflow::OnFromHardwareMode(const wxCommandEvent& event)
-{
-    FromHardwareMode(event);
+    if (shouldSkip)
+        event.Skip();
 }
 
 //
-void CalibrationWorkflow::FreeMode(const wxCommandEvent& event)
+bool CalibrationWorkflow::RigTypeChanged(const wxCommandEvent& event)
 {
-    TaskResult res = model_->freeMode();
+    RigPanel* rigPanel = view_->GetSetupPage()->GetRigPanel();
 
-    if (res.isSuccess())
-    {
-        setupView_->SetParameters(
-            model_->getCamIntrinsicsParameters(), SetupPage::ParameterLocation::CAMERA_INTRINSICS
-        );
+    if (rigPanel->GetRigType() == RigPanel::RigType::MULTI)
+        return true;
 
-        setupView_->SetParameters(
-            model_->getDistortionModelParameters(), SetupPage::ParameterLocation::DISTORTION_MODEL
-        );
+    DetectionOperation* detectionOperation = view_->GetMonocularPage()->
+        GetDetectionPage()->
+        GetDetectionOperation();
 
-        setupView_->SetParameters(
-            model_->getCamMatrixParameters(), SetupPage::ParameterLocation::CAMERA_MATRIX
-        );
-    }
+    const DetectionDatasetPanel::DatasetStatus& datasetStatus = detectionOperation->
+        GetDatasetPanel()->
+        GetDatasetStatus();
 
-    UpdateLogs(res.getLogs());
+    if (datasetStatus.total == 0)
+        return true;
+
+    const wxString detectionCamera = detectionOperation->
+        GetCamerasPanel()->
+        GetSelectedCamera();
+    const wxString& refCamera = rigPanel->GetReferenceCamera();
+
+    if (detectionCamera == refCamera)
+        return true;
+
+    const bool answer = view_->AskYesNo(
+        wxString::Format(
+            "Changing rig type to monocualar will remove every camera except the reference camera. "
+            "Since camera %s has an active monocular session, but it is not the reference, "
+            "this action will discard its session in memory.\n"
+            "Are you sure?",
+            detectionCamera
+    ));
+
+    if (!answer)
+        rigPanel->SetRigType(RigPanel::RigType::MULTI);
+
+    return answer;
 }
 
-void CalibrationWorkflow::OnFreeMode(const wxCommandEvent& event)
+void CalibrationWorkflow::OnRigTypeChanged(wxCommandEvent& event)
 {
-    FreeMode(event);
+    const bool shouldSkip = RigTypeChanged(event);
+
+    if (shouldSkip)
+        event.Skip();
+}
+
+//
+void CalibrationWorkflow::onRigChanged(const Message& message)
+{
+    wxTheApp->CallAfter([this]() {
+        RigTypeChanged();
+        });
 }

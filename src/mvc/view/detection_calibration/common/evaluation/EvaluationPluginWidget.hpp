@@ -60,18 +60,6 @@ public:
      */
     void UpdatePluginResult(const std::shared_ptr<PluginResult>& pluginRes);
 
-    /**
-     * @brief Flags a specific parameter visually if its value has unsaved changes.
-     * @param paramId Unique identifier of the parameter.
-     * @param categoryId Unique identifier of the parameter category.
-     * @param isDirty True to show modified styling; false to revert to standard styling.
-     */
-    void MarkParameterAsDirty(
-        const wxString& paramId,
-        const wxString& categoryId,
-        bool isDirty
-    );
-
     /** @brief Toggles the processing/active checkbox state of the plugin. */
     void SetActive(bool isActive);
 
@@ -105,23 +93,11 @@ public:
     /** @brief Retrieves the current evaluation trigger threshold value. */
     double GetThreshold() const;
 
-    /**
-     * @brief Populates the internal configurations array with controllable parameter bindings.
-     * @param params A list of shared parameter descriptors.
-     */
-    void SetParameters(const std::vector<std::shared_ptr<ParameterInfo>>& params);
-
     /** @brief Toggles whether the threshold spin-control is enabled or greyed out in the interface. */
     void EnableThreshold(bool enable = true);
 
     /** @brief Resets all text widgets, scores, and clear data states back to blank configurations. */
     void ClearData();
-
-    /** @brief Instantiates or raises the separate standalone parameters pop-up window frame. */
-    void OpenParametersFrame();
-
-    /** @brief Closes and cleans up the standalone parameters window frame if it is active. */
-    void CloseParametersFrame();
 
 private:
     wxPanel* CreateHeader() override;
@@ -142,8 +118,6 @@ private:
 
     void DoSetThreshold();
 
-    void DoSetParameters();
-
     void DoEnableThreshold();
 
 
@@ -151,7 +125,7 @@ private:
     // Events
     //-----------------------------------------------------------------------------
 
-    void OnSpecializedWidgetClick(wxMouseEvent& event) override;
+    void WidgetClickImpl(const wxMouseEvent& event) override;
 
     void OnEnable(wxCommandEvent& event);
 
@@ -159,11 +133,8 @@ private:
 
     void OnShowDebugResult(wxCommandEvent& event);
 
+    void SendChangeThreshold();
     void OnChangeThreshold(wxCommandEvent& event);
-
-    void OnSetPluginParameter(ParameterChangedEvent& event);
-
-    void OnResetPluginParameter(ParameterEvent& event);
 
     void OnDebounceTimer(wxTimerEvent&);
 
@@ -188,8 +159,6 @@ private:
 
     bool m_hasDebugResult{ false };
 
-    std::vector<std::shared_ptr<ParameterInfo>> m_params;
-
     wxCheckBox* m_isActiveItem;
 
     wxStaticText* m_noteItem;
@@ -201,8 +170,6 @@ private:
     wxToggleButton* m_showDebugResult;
 
     wxBitmapButton* m_pluginParametersBtn;
-
-    EvaluationPluginParametersFrame* m_pluginParametersFrame;
 
     wxTimer m_debounceTimer;
 };

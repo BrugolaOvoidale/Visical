@@ -1,0 +1,68 @@
+[
+    {
+        "id": "camera_rms_reproj_error",
+        "threshold": 70.0,
+        "enabled": true,
+        "parameters": {
+            "camera_rms_reproj_error": {
+                "excellent_reprojection_error": {
+                    "value": 0.5
+                },
+                "max_reprojection_error": {
+                    "value": 1.0
+                }
+            }
+        }
+    },
+    {
+        "id": "fov_coverage_camera",
+        "threshold": 70.0,
+        "enabled": true,
+        "parameters": {
+            "fov_coverage_params": {
+                "border_exclusion_ratio": {
+                    "value": 0.067
+                },
+                "coverage_normalization_factor": {
+                    "value": 2.5
+                },
+                "min_coverage_threshold": {
+                    "value": 0.3
+                },
+                "max_coverage_threshold": {
+                    "value": 0.85
+                }
+            }
+        }
+    },
+    {
+        "id": "camera_tilt",
+        "threshold": 70.0,
+        "enabled": true,
+        "parameters": {
+            "tilt_params": {
+                "max_angle_cap": {
+                    "value": 75.0
+                },
+                "angle_scaling_target": {
+                    "value": 90.0
+                },
+                "score_exponent": {
+                    "value": 90.0
+                },
+                "score_adjustment_multiplier": {
+                    "value": 1.05
+                },
+                "min_image_count": {
+                    "value": 4
+                },
+                "slant_weight": {
+                    "value": 0.5
+                },
+                "pan_weight": {
+                    "value": 0.5
+                }
+            }
+        }
+    }
+]

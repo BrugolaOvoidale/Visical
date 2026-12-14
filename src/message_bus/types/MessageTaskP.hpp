@@ -11,7 +11,7 @@
  * TaskStatus::SUCCESS.
  */
 template<typename T>
-class MessageTaskP : public MessageTask
+class MessageTaskBodyP : public MessageTaskBody
 {
 public:
     //-----------------------------------------------------------------------------
@@ -25,20 +25,18 @@ public:
      * as we can better handle the payload when is SUCCESS.
      * 
      * @param tag The message identifier tag.
-     * @param id The source identifier.
      * @param ctx Execution context/metadata.
      * @param logs Initial collection of log entries.
      */
-    MessageTaskP(
+    MessageTaskBodyP(
         const IMessageTag& tag,
-        SourceId sourceId = SourceId::none(),
         MessageContext ctx = {},
         std::vector<Log> logs = {}
     );
 
-    std::shared_ptr<Message> clone() const override;
+    std::shared_ptr<MessageBody> clone() const override;
 
-    ~MessageTaskP() = default;
+    ~MessageTaskBodyP() = default;
 
 
     //-----------------------------------------------------------------------------
@@ -46,78 +44,68 @@ public:
     //-----------------------------------------------------------------------------
 
     /** @brief Creates a REJECTED status message. */
-    static MessageTaskP rejected(
+    static MessageTaskBodyP rejected(
         const IMessageTag& tag,
         std::vector<Log> logs,
-        SourceId sourceId = SourceId::none(),
         MessageContext ctx = {}
     );
-    static MessageTaskP rejected(
+    static MessageTaskBodyP rejected(
         const IMessageTag& tag,
         Log logs,
-        SourceId sourceId,
         MessageContext ctx
     );
 
 
     /** @brief Creates a PENDING status message. */
-    static MessageTaskP pending(
+    static MessageTaskBodyP pending(
         const IMessageTag& tag,
-        SourceId sourceId = SourceId::none(),
         MessageContext ctx = {},
         std::vector<Log> logs = {}
     );
-    static MessageTaskP pending(
+    static MessageTaskBodyP pending(
         const IMessageTag& tag,
-        SourceId sourceId,
         MessageContext ctx,
         Log logs
     );
 
 
     /** @brief Creates a STARTED status message. */
-    static MessageTaskP started(
+    static MessageTaskBodyP started(
         const IMessageTag& tag,
-        SourceId sourceId = SourceId::none(),
         MessageContext ctx = {},
         std::vector<Log> logs = {}
     );
-    static MessageTaskP started(
+    static MessageTaskBodyP started(
         const IMessageTag& tag,
-        SourceId sourceId,
         MessageContext ctx,
         Log logs
     );
 
 
     /** @brief Creates a SUCCESS status message. Valid payload is an hard requirement */
-    static MessageTaskP success(
+    static MessageTaskBodyP success(
         const IMessageTag& tag,
         T payload,
-        SourceId sourceId = SourceId::none(),
         MessageContext ctx = {},
         std::vector<Log> logs = {}
     );
-    static MessageTaskP success(
+    static MessageTaskBodyP success(
         const IMessageTag& tag,
         T payload,
-        SourceId sourceId,
         MessageContext ctx,
         Log logs
     );
 
 
     /** @brief Creates a FAIL status message. */
-    static MessageTaskP fail(
+    static MessageTaskBodyP fail(
         const IMessageTag& tag,
         std::vector<Log> logs,
-        SourceId sourceId = SourceId::none(),
         MessageContext ctx = {}
     );
-    static MessageTaskP fail(
+    static MessageTaskBodyP fail(
         const IMessageTag& tag,
         Log logs,
-        SourceId sourceId,
         MessageContext ctx
     );
 
@@ -138,11 +126,10 @@ public:
 
 protected:
     // Protected constructor for factories methods to specify the TaskStatus.
-    MessageTaskP(
+    MessageTaskBodyP(
         const IMessageTag& tag,
-        SourceId sourceId,
         MessageContext ctx,
-        MessageTask::TaskStatus s,
+        MessageTaskBody::TaskStatus s,
         std::optional<T> p,
         std::vector<Log> logs
     );
@@ -151,20 +138,16 @@ private:
     std::optional<T> payload_;
 };
 
+
 ////////////////////////////////////////////////////////////////////
 
+
 /**
- * @brief A RAII wrapper for task reporting.
- *
- * This class automatically manages the lifecycle of a MessageTask.
- * - Upon construction, it sends a **PENDING** message.
- * - Calling start() sends a **STARTED** message.
- * - Calling complete() sends a **SUCCESS** message paired with the payload.
- * - **Crucially**: If the object is destroyed before complete() is called,
- * it automatically sends a **FAIL** message in the destructor.
+ * @brief A message representing the state and logs of a simple
+ * one shot event that carries a payload.
  */
 template<typename T>
-class MessageTaskScopedP
+class MessageTaskP : public IMessage
 {
 public:
     //-----------------------------------------------------------------------------
@@ -172,108 +155,37 @@ public:
     //-----------------------------------------------------------------------------
 
     /**
-     * @brief Constructor. Immediately broadcasts a PENDING message via the bus.
+     * @brief Constructs a new Message.
+     * @param id The identifier of the component that generated this body.
      */
-    MessageTaskScopedP(
-        const IMessageTag& messageTag,
-        const std::shared_ptr<MessageDispatcher>& messageBus,
-        SourceId sourceId = SourceId::none(),
-        MessageContext ctx = {},
-        std::vector<Log> logs = {}
+    MessageTaskP(
+        MessageTaskBodyP<T> body,
+        SourceId id
     );
 
-    /** @brief Move constructor. Transfers ownership of the scoped task. */
-    MessageTaskScopedP(MessageTaskScopedP&& other) noexcept;
+    /** @brief Returns a deep copy of the Message and its metadata. */
+    std::shared_ptr<IMessage> clone() const override;
 
-    /**
-     * @brief Destructor.
-     * If the task hasn't been finalized (completed/aborted), it sends a FAIL message.
-     */
-    ~MessageTaskScopedP();
+    /** @brief Returns a cheaper copy of the Message and its metadata, without the payload. */
+    std::shared_ptr<IMessage> cheapClone() const override;
 
-    // Non-copyable to prevent duplicate "Finish" messages.
-    MessageTaskScopedP(const MessageTaskScopedP&) = delete;
-
-
-    //-----------------------------------------------------------------------------
-    // Logical operators
-    //-----------------------------------------------------------------------------
-    
-    // Move assignment.
-    MessageTaskScopedP& operator=(MessageTaskScopedP&& other) noexcept;
-
-    // Non-copyable to prevent duplicate "Finish" messages.
-    MessageTaskScopedP& operator=(const MessageTaskScopedP&) = delete;
+    virtual ~MessageTaskP() = default;
 
 
     //-----------------------------------------------------------------------------
     // Class operators
     //-----------------------------------------------------------------------------
-    
-    /** @brief Transition the task to STARTED state. */
-    void start(std::vector<Log> logs = {});
 
-    /** @overload */
-    void start(Log logs);
+    /** @brief Returns the message body. */
+    const MessageBody& getBody() const override;
 
-
-    /** @brief Transition the task to SUCCESS state and finalize. */
-    void complete(T payload, std::vector<Log> logs = {});
-
-    /** @overload */
-    void complete(T payload, Log logs);
-
-
-    /** @brief Transition the task to FAIL state and finalize. */
-    void abort(std::vector<Log> logs);
-
-    /** @overload */
-    void abort(Log logs);
-
-    /**
-     * @brief Utility to abort if a condition is met.
-     * @param condition If true, abort() is called.
-     * @param logs Logs to attach if aborted.
-     * @return The value of the condition.
-     */
-    [[nodiscard]] bool abortIf(bool condition, std::vector<Log> logs);
-
-    /** @overload */
-    [[nodiscard]] bool abortIf(bool condition, Log logs);
+    /** @brief Returns the message body. */
+    const MessageTaskBodyP<T>& body() const;
 
 private:
-    std::shared_ptr<MessageDispatcher> messageBus_;
-
-    const IMessageTag* messageTag_;
-
-    MessageTask::TaskStatus status_;
-
-    SourceId sourceId_;
-
-    MessageContext ctx_;
-
-    // Prevents the destructor from sending redundant FAIL messages.
-    bool finalized_ = false;
+    // Body of the message.
+    MessageTaskBodyP<T> body_;
 };
 
 
 #include "MessageTaskP.inl"
-
-
-template<typename T>
-MessageTaskScopedP(
-    const MessageTag<MessageTaskP<T>>&,
-    const std::shared_ptr<MessageDispatcher>&,
-    SourceId,
-    MessageContext,
-    std::vector<Log> = {})
-    -> MessageTaskScopedP<T>;
-
-//template<typename T>
-//MessageTaskScopedP(
-//    const IMessageTag&,
-//    const std::shared_ptr<MessageDispatcher>&,
-//    SourceId,
-//    MessageContext,
-//    std::vector<Log> = {})
-//    -> MessageTaskScopedP<T>;

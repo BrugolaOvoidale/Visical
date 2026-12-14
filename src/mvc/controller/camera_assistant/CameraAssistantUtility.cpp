@@ -16,18 +16,18 @@ TaskResultP<std::vector<CameraAssistantModel::CameraDTO>> CameraAssistantUtility
         {
             return {
                 std::nullopt,
-                { "Failed to open file: " + path, Log::Level::LVL_ERROR}
+                { "Failed to open file: " + path, Log::Level::ERR}
             };
         }
 
-        nlohmann::json j = nlohmann::json::parse(file);
+        nlohmann::ordered_json j = nlohmann::json::parse(file);
 
         // Check if required keys exist
         if (!j.contains("cameras"))
         {
             return {
                 std::nullopt,
-                { "Missing 'cameras' section in config", Log::Level::LVL_ERROR}
+                { "Missing 'cameras' section in config", Log::Level::ERR}
             };
         }
 
@@ -36,7 +36,7 @@ TaskResultP<std::vector<CameraAssistantModel::CameraDTO>> CameraAssistantUtility
         {
             return {
                 std::nullopt,
-                { "Invalid JSON format: expected array", Log::Level::LVL_ERROR}
+                { "Invalid JSON format: expected array", Log::Level::ERR}
             };
         }
 
@@ -54,21 +54,21 @@ TaskResultP<std::vector<CameraAssistantModel::CameraDTO>> CameraAssistantUtility
     {
         return {
             std::nullopt,
-            { "JSON parse error in " + path + ": " + e.what(), Log::Level::LVL_ERROR}
+            { "JSON parse error in " + path + ": " + e.what(), Log::Level::ERR}
         };
     }
     catch (const nlohmann::json::type_error& e)
     {
         return {
             std::nullopt,
-            { "JSON parse error in " + path + ": " + e.what(), Log::Level::LVL_ERROR}
+            { "JSON parse error in " + path + ": " + e.what(), Log::Level::ERR}
         };
     }
     catch (const nlohmann::json::out_of_range& e)
     {
         return {
             std::nullopt,
-            { "Missing required field in " + path + ": " + e.what(), Log::Level::LVL_ERROR}
+            { "Missing required field in " + path + ": " + e.what(), Log::Level::ERR}
         };
     }
 
@@ -81,12 +81,12 @@ TaskResult CameraAssistantUtility::saveCamerasConfig(
 {
     try
     {
-        nlohmann::json j;
+        nlohmann::ordered_json j;
 
         for (const auto& descr : cameras)
         {
             j["cameras"].push_back({
-                {"id", descr.camInfo->serialNumber()},
+                {"id", descr.camInfo->serial()},
                 {"interface", UtilityFunctions::stringFromEnum<CameraInterface>(descr.camInfo->interfaceType()).value()},
                 {"params_persistence", descr.camInfo->areParametersPersistent()},
                 {"behaviour", UtilityFunctions::stringFromEnum<CameraAssistantModel::CameraBehaviour>(descr.behaviour).value()}
@@ -99,7 +99,7 @@ TaskResult CameraAssistantUtility::saveCamerasConfig(
         {
             return {
                 false,
-                { "Failed to open file: " + path, Log::Level::LVL_ERROR}
+                { "Failed to open file: " + path, Log::Level::ERR}
             };
         }
 
@@ -110,7 +110,7 @@ TaskResult CameraAssistantUtility::saveCamerasConfig(
         {
             return {
                 false,
-                { "Failed to write file: " + path, Log::Level::LVL_ERROR}
+                { "Failed to write file: " + path, Log::Level::ERR}
             };
         }
     }
@@ -118,14 +118,14 @@ TaskResult CameraAssistantUtility::saveCamerasConfig(
     {
         return {
             false,
-            { "JSON parse error in " + path + ": " + e.what(), Log::Level::LVL_ERROR}
+            { "JSON parse error in " + path + ": " + e.what(), Log::Level::ERR}
         };
     }
     catch (const nlohmann::json::out_of_range& e)
     {
         return {
             false,
-            { "Missing required field in " + path + ": " + e.what(), Log::Level::LVL_ERROR}
+            { "Missing required field in " + path + ": " + e.what(), Log::Level::ERR}
         };
     }
 
@@ -143,18 +143,18 @@ TaskResultP<CameraAssistantUtility::Config> CameraAssistantUtility::loadCameraAs
         {
             return {
                 std::nullopt,
-                { "Failed to open file: " + path, Log::Level::LVL_ERROR}
+                { "Failed to open file: " + path, Log::Level::ERR}
             };
         }
 
-        nlohmann::json j = nlohmann::json::parse(file);
+        nlohmann::ordered_json j = nlohmann::json::parse(file);
 
         // Check if required keys exist
         if (!j.contains("discovery"))
         {
             return {
                 std::nullopt,
-                { "Missing 'discovery' section in config", Log::Level::LVL_ERROR}
+                { "Missing 'discovery' section in config", Log::Level::ERR}
             };
         }
 
@@ -169,28 +169,28 @@ TaskResultP<CameraAssistantUtility::Config> CameraAssistantUtility::loadCameraAs
     {
         return {
             std::nullopt,
-            { "JSON parse error in " + path + ": " + e.what(), Log::Level::LVL_ERROR}
+            { "JSON parse error in " + path + ": " + e.what(), Log::Level::ERR}
         };
     }
     catch (const nlohmann::json::type_error& e)
     {
         return {
             std::nullopt,
-            { "JSON parse error in " + path + ": " + e.what(), Log::Level::LVL_ERROR}
+            { "JSON parse error in " + path + ": " + e.what(), Log::Level::ERR}
         };
     }
     catch (const nlohmann::json::out_of_range& e)
     {
         return {
             std::nullopt,
-            { "Missing required field in " + path + ": " + e.what(), Log::Level::LVL_ERROR}
+            { "Missing required field in " + path + ": " + e.what(), Log::Level::ERR}
         };
     }
     catch (const std::exception& e)
     {
         return {
             std::nullopt,
-            { e.what(), Log::Level::LVL_ERROR}
+            { e.what(), Log::Level::ERR}
         };
     }
 

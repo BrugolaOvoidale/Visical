@@ -20,9 +20,9 @@ PluginPreviewWidget::PluginPreviewWidget(
     : BaseWidget(parent, false),
     m_pluginId(pluginCtx->getPluginInfo()->id())
 {
-    m_addBitmap = wxImage(PLUS_ICON, wxBITMAP_TYPE_PNG).Rescale(18, 18);
+    m_addBitmap = wxImage(PLUS_ICON, wxBITMAP_TYPE_PNG).Rescale(18, 18, wxIMAGE_QUALITY_HIGH);
 
-    m_removeBitmap = wxImage(MINUS_ICON, wxBITMAP_TYPE_PNG).Rescale(18, 18);
+    m_removeBitmap = wxImage(MINUS_ICON, wxBITMAP_TYPE_PNG).Rescale(18, 18, wxIMAGE_QUALITY_HIGH);
 
 	Update(pluginCtx);
 }
@@ -146,7 +146,7 @@ void PluginPreviewWidget::DoEnable()
     }
 }
 
-void PluginPreviewWidget::OnSpecializedWidgetClick(wxMouseEvent& event)
+void PluginPreviewWidget::WidgetClickImpl(const wxMouseEvent& event)
 {
     // Let the parent know this plugin was clicked
     wxCommandEvent evt(GUI_SELECT_PLUGIN_PREVIEW, m_widgetPanel->GetId());
@@ -155,8 +155,6 @@ void PluginPreviewWidget::OnSpecializedWidgetClick(wxMouseEvent& event)
 
     // Send it to parent
     ProcessEvent(evt);         // sends to this and upwards
-
-    event.Skip();
 }
 
 void PluginPreviewWidget::OnAddRemovePlugin(wxCommandEvent& event)

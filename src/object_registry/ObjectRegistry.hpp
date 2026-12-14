@@ -2,6 +2,7 @@
 #include <optional>
 #include <vector>
 #include <map>
+#include <strong_id/StrongId.hpp>
 
 
 /**
@@ -20,25 +21,10 @@ public:
     // Support classes
     //-----------------------------------------------------------------------------
 
-    /** * @brief A type-safe wrapper around a 32-bit unsigned integer. */
-    class Id
-    {
-    public:
-        explicit Id(std::uint32_t v) : value_(v) {}
+    struct IdTag {};
 
-        ~Id() = default;
-
-
-        auto operator<=>(const Id& other) const = default;
-        auto operator<=>(std::uint32_t other) const { return value_ <=> other; }
-        bool operator==(std::uint32_t other) const { return value_ == other; }
-
-        /** @brief Returns the raw numeric value of the Id. */
-        std::uint32_t get() const { return value_; }
-
-    private:
-        std::uint32_t value_;
-    };
+    /** * @brief Represents a stable internal index/slot for an object within the registry. */
+    using Id = StrongId<IdTag, std::uint32_t>;
 
     /** @brief Represents a single entry in the registry. */
     using Entry = std::pair<Id, T>;
@@ -62,7 +48,7 @@ public:
      * @param obj The object to store.
      * @return The unique Id assigned to the object.
      */
-    Id insert(const T& obj);
+    Id insert(T obj);
 
     /**
      * @brief Removes an object from the registry and determines the next logical selection.
@@ -80,10 +66,16 @@ public:
      * @param obj The new object data.
      * @return true if the update was successful, false if the Id does not exist.
      */
-    bool update(Id toUpdateId, const T& obj);
+    bool update(
+        Id toUpdateId,
+        T obj
+    );
 
     /** @brief Returns a reference to the internal map of all objects. */
     const std::map<Id, T>& getAll() const;
+
+    /** @brief Returns all Ids. */
+    std::vector<Id> getAllIds() const;
 
     /** @brief Checks if a Id exists in the registry. */
     bool contains(Id id) const;

@@ -1,8 +1,10 @@
 #pragma once
 #include <cstdint>
+#include <memory>
+#include <shared_mutex>
 #include <optional>
-#include <vector>
 #include <map>
+#include <strong_id/StrongId.hpp>
 
 
 /**
@@ -25,25 +27,59 @@ public:
     // Support classes
     //-----------------------------------------------------------------------------
 
+    struct IdTag {};
+
     /** * @brief Represents a stable internal index/slot for an object within the registry. */
-    class Id
+    using Id = StrongId<IdTag, std::uint32_t>;
+
+
+    class Info
     {
     public:
-        explicit Id(std::uint32_t v) : value_(v) {}
+        //-----------------------------------------------------------------------------
+        // Constructor/Destructor
+        //-----------------------------------------------------------------------------
 
-        ~Id() = default;
+        Info(const std::shared_ptr<BidirectionalObjectRegistry<T, ExternalId>>& registry);
+
+        ~Info() = default;
 
 
-        auto operator<=>(const Id& other) const = default;
-        bool operator==(const Id& other) const { return value_ == other.value_; }
-        auto operator<=>(std::uint32_t other) const { return value_ <=> other; }
-        bool operator==(std::uint32_t other) const { return value_ == other; }
+        //-----------------------------------------------------------------------------
+        // Class operators
+        //-----------------------------------------------------------------------------
 
-        /** @brief Returns the raw numeric value of the Id. */
-        std::uint32_t get() const { return value_; }
+        const std::map<Id, T>& getAll() const;
+
+        std::optional<Id> findId(const ExternalId& extId) const;
+
+        std::optional<ExternalId> findId(const Id& extId) const;
+
+        bool contains(Id slot) const;
+
+        bool contains(const ExternalId& extId) const;
+
+        const T& at(Id Id) const;
+
+        const T& at(const ExternalId& extId) const;
+
+        std::optional<T> find(Id Id) const;
+
+        std::optional<T> find(const ExternalId& extId) const;
+
+        size_t size() const;
+
+        bool empty() const;
+
+        const T& front() const;
+
+        const T& back() const;
+
+        void clear();
 
     private:
-        std::uint32_t value_;
+        // Shared pointer of the registry.
+        std::shared_ptr<BidirectionalObjectRegistry<T, ExternalId>> registry_;
     };
 
     /** @brief Represents a single entry in the registry. */
@@ -69,7 +105,16 @@ public:
      * @param extId The unique external Id to associate with this object.
      * @return The generated Id assigned to this entry.
      */
-    Id insert(const T& obj, const ExternalId& extId);
+    Id insert(T obj, const ExternalId& extId);
+
+    /**
+     * @brief Returns the next internal Id.
+     * @param current The previous slot to next.
+     * @return std::optional<Id>
+     * - @b std::nullopt: If the Id was not found.
+     * - @b >0: The Id of the next element, or the previous element if the removed one was the last.
+     */
+    std::optional<Id> next(Id previous) const;
 
     /**
      * @brief Removes an entry using its internal Id.
@@ -98,10 +143,18 @@ public:
      * @param newExtId The new external Id.
      * @return true if the slot existed and was updated.
      */
-    bool replace(Id toUpdateId, const T& obj, const ExternalId& newExtId);
+    bool replace(
+        Id toUpdateId,
+        T obj,
+        const ExternalId& newExtId
+    );
 
     /** @brief Returns a reference to the internal Id-to-Object map. */
     const std::map<Id, T>& getAll() const;
+
+    std::optional<Id> findId(const ExternalId& extId) const;
+
+    std::optional<ExternalId> findId(const Id& slot) const;
 
     /** @brief Checks if a specific Id exists. */
     bool contains(Id slot) const;
@@ -114,6 +167,12 @@ public:
 
     /** @brief Accesses an object by its ExternalId. @throw std::out_of_range if not found. */
     const T& at(const ExternalId& extId) const;
+
+    /** @brief Accesses an object by its Id. @returns std::nullopt if not found. */
+    std::optional<T> find(Id Id) const;
+
+    /** @brief Accesses an object by its ExternalId. @returns std::nullopt if not found. */
+    std::optional<T> find(const ExternalId& extId) const;
 
     /** @brief Returns current population size. */
     size_t size() const;
@@ -131,14 +190,17 @@ public:
     void clear();
 
 private:
+    // Protects registry from concurrent accesses.
+    mutable std::shared_mutex mutex_;
+
     ///< Primary storage: Id -> Data
     std::map<Id, T> idToObject_;
 
     ///< Secondary index: ExternalId -> Id
-    std::map<ExternalId, Id> extIdToId_;
+    std::unordered_map<ExternalId, Id> extIdToId_;
 
     ///< Reverse index: Id -> ExternalId
-    std::map<Id, ExternalId> idToExtId_;
+    std::unordered_map<Id, ExternalId> idToExtId_;
 
     std::uint32_t idCounter_{ 0 };
 };

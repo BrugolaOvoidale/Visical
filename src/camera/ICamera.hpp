@@ -1,6 +1,8 @@
 #pragma once
 #include <parameter/ParameterOwner.hpp>
 #include <async_worker/AsyncWorker.hpp>
+#include <buffer/Buffer.hpp>
+#include <activity_flag/ActivityFlag.hpp>
 #include "ICameraMessages.hpp"
 #include "CameraState.hpp"
 #include "CameraStateMachine.hpp"
@@ -56,6 +58,11 @@ public:
     TaskEnqueueResult connect();
 
     /**
+     * @brief Clears the image buffer.
+     */
+    void clearBuffer();
+
+    /**
      * @brief Enqueues an asynchronous connection request.
 	 * @returns REJECTED if camera is grabbing, ALREADY_DONE if already disconnected, ALREADY_ACTIVE if disconnection is in progress, NO_ERRORS otherwise.
      */
@@ -109,7 +116,10 @@ public:
     );
 
     /** @brief Retrieves the most recent frame from the internal buffer. @return nullptr if no frame is available. */
-    std::shared_ptr<const CvImage> getLatestFrame();
+    std::shared_ptr<const CvImage> getLatestFrame() const;
+
+    /** @brief Retrieves the whole internal buffer. */
+    std::vector<std::shared_ptr<const CvImage>> getFramesBuffer() const;
 
     TaskResult setParameter(
         const std::string& paramId,
@@ -179,7 +189,7 @@ public:
     const std::string& interfaceId() const;
 
     /** @brief Returns unique identifier that its interface expect to use. */
-    const std::string& serialNumber() const;
+    const std::string& serial() const;
 
     /** @brief Returns the interface type. */
     CameraInterface interfaceType() const;
@@ -198,6 +208,9 @@ protected:
         CameraInterface interfaceType
     );
 
+    // A camera interface has to call it to create its domain parameters.
+    void loadSoftwareParameters(const std::vector<std::shared_ptr<ParameterInfo>>& params);
+
     // SDK-specific child class must implements these
 
     virtual TaskResult checkCamera() = 0;
@@ -206,7 +219,7 @@ protected:
 
     virtual TaskResult connectCamera() = 0;
 
-    virtual TaskResult loadCameraParams(std::vector<std::shared_ptr<Parameter>>& features) = 0;
+    virtual TaskResultP<std::vector<std::shared_ptr<ParameterInfo>>> loadCameraParams() = 0;
 
     virtual TaskResult disconnectCamera() = 0;
 
@@ -220,26 +233,31 @@ protected:
 
     virtual TaskResult setStringParameter(
         const std::string& key,
+        const std::string& categoryId,
         const std::string& value
     ) = 0;
 
     virtual TaskResult setIntParameter(
         const std::string& key,
+        const std::string& categoryId,
         int value
     ) = 0;
 
     virtual TaskResult setDoubleParameter(
         const std::string& key,
+        const std::string& categoryId,
         double value
     ) = 0;
 
     virtual TaskResult setBoolParameter(
         const std::string& key,
+        const std::string& categoryId,
         bool value
     ) = 0;
 
-    virtual TaskResult executeCommand(
-        const std::string& key
+    virtual TaskResult executeCommandSDK(
+        const std::string& key,
+        const std::string& categoryId
     ) = 0;
 
 private:
@@ -252,13 +270,9 @@ private:
 
     TaskResultP<CameraState> doCheck();
 
-    TaskResult doConnect();
+    TaskResult doConnect(std::optional<ActivityFlag::Scope> scope = std::nullopt);
 
-    TaskResult doDisconnect();
-
-    TaskResult doRequestStopGrabLoop();
-
-    TaskResult doShutdown();
+    TaskResult doDisconnect(std::optional<ActivityFlag::Scope> scope = std::nullopt);
 
     void scheduleNextGrab(
         int timeout,
@@ -279,6 +293,8 @@ private:
         std::move_only_function<void(const TaskResultP<std::shared_ptr<const CvImage>>&)> func,
         int timeout
     );
+
+    TaskResult waitStopGrab() const;
 
     TaskResult stopGrabSync();
 
@@ -308,11 +324,10 @@ private:
     mutable std::shared_mutex stateMutex_;
     CameraStateMachine stateMachine_;
 
-    std::atomic<bool> isShuttingDown_ { false };
-    std::atomic<bool> isStartingGrab_ { false };
-    std::atomic<bool> isStoppingGrab_ { false };
-    std::atomic<bool> isConnecting_ { false };
-    std::atomic<bool> isDisconnecting_ { false };
+    ActivityFlag shuttingDown_;
+    ActivityFlag connecting_;
+    ActivityFlag disconnecting_;
+    ActivityFlag startingGrab_;
 
     std::atomic<bool> requestStopGrabbing_ { false };
 
@@ -322,40 +337,12 @@ private:
     mutable std::shared_mutex bufferMutex_;
 
     // Circular buffer for images
-    std::deque<std::shared_ptr<const CvImage>> imageBuffer_;
+    std::unique_ptr<Buffer<std::shared_ptr<const CvImage>>> imageBuffer_;
 
     std::mutex snapshotRequestsMutex_;
     std::deque<SnapshotRequest> snapshotRequests_;
 
-private:
-    // Concrete implementation of ParameterInfo and ParameterOwnerInfoImpl used to provide a read-only interface to a ICamera.
-    class ICameraInfoImpl : public ICameraInfo, public ParameterOwnerInfoImpl
-    {
-    public:
-        /** @throw std::invalid_argument if cam is nullptr. */
-        ICameraInfoImpl(const std::shared_ptr<const ICamera>& cam);
-
-        bool isDetected() const override;
-
-        bool isConnected() const override;
-
-        bool isGrabbing() const override;
-
-        bool disconnectionRequested() const override;
-
-        CameraState state() const override;
-
-        bool areParametersPersistent() const override;
-
-        const std::string& interfaceId() const override;
-
-        const std::string& serialNumber() const override;
-
-        CameraInterface interfaceType() const override;
-
-    private:
-        const std::shared_ptr<const ICamera> cam_;
-    };
+    std::unique_ptr<ParameterOwner> softwareParameters_;
 };
 
 #include "ICamera.inl"

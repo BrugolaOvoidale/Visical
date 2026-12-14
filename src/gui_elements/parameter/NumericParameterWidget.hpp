@@ -99,10 +99,6 @@ private:
 
     void DoSetInsertionPoint();
 
-    static constexpr T GetDefaultMin();
-
-    static constexpr T GetDefaultMax();
-
     static constexpr T GetDefaultIncrement();
 
     //-----------------------------------------------------------------------------

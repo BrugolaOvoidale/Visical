@@ -3,38 +3,16 @@
 #include <wx/snglinst.h>
 #include <wx/image.h>
 #include <gui_elements/logger/LoggerView.hpp>
-#include <mvc/controller/BaseControllerLogger.hpp>
+#include <mvc/controller/ControllerLogger.hpp>
 #include <mvc/controller/camera_assistant/CameraAssistantController.hpp>
-#include <mvc/controller/camera_assistant/CameraAssistantControllerMessages.hpp>
 #include <mvc/controller/detection_calibration/CalibrationWorkflow.hpp>
-#include <mvc/controller/detection_calibration/CalibrationWorkflowMessages.hpp>
+#include <mvc/view/AppView.hpp>
+#include <mvc/view/AppViewEvents.hpp>
+#include <mvc/view/detection_calibration/setup/rig/RigPanelEvents.hpp>
+#include <mvc/view/detection_calibration/monocular/detection/setup/DetectionSetupEvents.hpp>
 #include <camera_manager/CameraManager.hpp>
 #include <camera/ICameraMessages.hpp>
 
-
-AppWorkflow::~AppWorkflow()
-{
-    if (m_singleInstanceChecker)
-    {
-        delete m_singleInstanceChecker;
-        m_singleInstanceChecker = nullptr;
-    }
-}
-
-/////////////////////////////////////////////////////////////////////////////
-
-void AppWorkflow::bindCamAssistantMessages()
-{
-    cameraAssistantController_->subscribe(MSG_CAM_ASSIST_CAMERA_CONNECTED, &AppWorkflow::onCameraConnected, this);
-    cameraAssistantController_->subscribe(MSG_CAM_ASSIST_CAMERA_DISCONNECTED, &AppWorkflow::onCameraDisconnected, this);
-}
-
-void AppWorkflow::bindDetCalibMessages()
-{
-    calibWorkflow_->subscribe(MSG_OPEN_CAMERA_ASSISTANT, &AppWorkflow::onOpenCameraAssistant, this);
-    calibWorkflow_->subscribe(MSG_OPEN_DEBUG_LOGS, &AppWorkflow::onOpenDebugLogs, this);
-    calibWorkflow_->subscribe(MSG_CLOSE_APP, &AppWorkflow::onCloseApp, this);
-}
 
 //
 bool AppWorkflow::Init()
@@ -43,7 +21,7 @@ bool AppWorkflow::Init()
     {
         wxString appName = "Visical-" + wxGetUserId();
 
-        m_singleInstanceChecker = new wxSingleInstanceChecker(appName);
+        m_singleInstanceChecker = std::make_unique<wxSingleInstanceChecker>(appName);
 
         if (m_singleInstanceChecker->IsAnotherRunning())
         {
@@ -53,9 +31,6 @@ bool AppWorkflow::Init()
                 wxOK | wxICON_INFORMATION
             );
 
-            // Clear and exit
-            delete m_singleInstanceChecker;
-            m_singleInstanceChecker = nullptr;
             return false;
         }
 
@@ -64,7 +39,7 @@ bool AppWorkflow::Init()
 
         loggerView_ = new LoggerView(nullptr, wxID_ANY, "Logger");
 
-        logger_ = std::make_unique<BaseControllerLogger>(loggerView_);
+        logger_ = std::make_unique<ControllerLogger>(loggerView_);
 
 
         std::shared_ptr<CameraManager> cameraManagerPtr = std::make_shared<CameraManager>();
@@ -73,39 +48,29 @@ bool AppWorkflow::Init()
 
         cameraAssistantController_ = std::make_unique<CameraAssistantController>(cameraManagerPtr, logger_);
 
-        bindCamAssistantMessages();
         //                  //
 
 
         // Detection/Calibration //
+        
+        view_ = new AppView("Visical");
+        view_->Bind(GUI_SYNC_RIG, &AppWorkflow::OnSyncRig, this);
+        view_->Bind(GUI_CAMERA_ASSISTANT, &AppWorkflow::OnOpenCameraAssistant, this);
+        view_->Bind(GUI_DEBUG_FRAME, &AppWorkflow::OnOpenDebugLogs, this);
+        view_->Bind(GUI_CLOSE_APP, &AppWorkflow::OnCloseApp, this);
 
-        calibWorkflow_ = std::make_unique<CalibrationWorkflow>(cameraManagerPtr, logger_);
+        calibWorkflow_ = std::make_unique<CalibrationWorkflow>(view_->GetCalibrationWorkflow(), cameraManagerPtr, logger_);
 
-        bindDetCalibMessages();
         //                  //
     }
     catch (const std::exception& e)
     {
-        // Clear and exit
-        if (m_singleInstanceChecker)
-        {
-            delete m_singleInstanceChecker;
-            m_singleInstanceChecker = nullptr;
-        }
-
         wxMessageBox(e.what(), "*_* Terminating", wxOK | wxICON_ERROR);
 
         return false;
     }
     catch (...)
     {
-        // Clear and exit
-        if (m_singleInstanceChecker)
-        {
-            delete m_singleInstanceChecker;
-            m_singleInstanceChecker = nullptr;
-        }
-
         wxMessageBox("Unknown exception", "*_* Terminating", wxOK | wxICON_ERROR);
 
         return false;
@@ -120,82 +85,58 @@ bool AppWorkflow::OnInit()
 }
 
 //
-void AppWorkflow::cameraConnected(const Message& message)
+void AppWorkflow::SyncRig()
 {
-    calibWorkflow_->notifyCameraConnection(message.context().getAttribute<std::string>(CAM_SERIAL));
+    calibWorkflow_->setRig(
+        cameraAssistantController_->getCamerasList()
+    );
 }
 
-void AppWorkflow::onCameraConnected(const Message& message)
+void AppWorkflow::OnSyncRig(const wxCommandEvent& message)
 {
-    wxTheApp->CallAfter([this, message]() {
-        cameraConnected(message);
-
-        logger_->appendMessage(message);
-        });
-
+    SyncRig();
 }
 
 //
-void AppWorkflow::cameraDisconnected(const Message& message)
-{
-    calibWorkflow_->notifyCameraDisconnection(message.context().getAttribute<std::string>(CAM_SERIAL));
-}
-
-void AppWorkflow::onCameraDisconnected(const Message& message)
-{
-    wxTheApp->CallAfter([this, message]() {
-        cameraDisconnected(message);
-
-        logger_->appendMessage(message);
-        });
-}
-
-//
-void AppWorkflow::openCameraAssistant()
+void AppWorkflow::OpenCameraAssistant()
 {
     cameraAssistantController_->OpenView();
 }
 
-void AppWorkflow::onOpenCameraAssistant(const Message& message)
+void AppWorkflow::OnOpenCameraAssistant(const wxCommandEvent& message)
 {
-    wxTheApp->CallAfter([this, message]() {
-        openCameraAssistant();
-
-        logger_->appendLogs(message.getLogs());
-        });
+    OpenCameraAssistant();
 }
 
 //
-void AppWorkflow::openDebugLogs()
+void AppWorkflow::OpenDebugLogs()
 {
     loggerView_->Open();
 }
 
-void AppWorkflow::onOpenDebugLogs(const Message& message)
+void AppWorkflow::OnOpenDebugLogs(const wxCommandEvent& message)
 {
-    wxTheApp->CallAfter([this, message]() {
-        openDebugLogs();
-
-        logger_->appendLogs(message.getLogs());
-        });
+    OpenDebugLogs();
 }
 
-void AppWorkflow::closeApp()
+//
+void AppWorkflow::CloseApp()
 {
+    if (!view_->AskYesNo("Do you want to quit?"))
+        return;
+
     cameraAssistantController_->shutdown();
 
     calibWorkflow_->shutdown();
 
+    view_->Close(true);
+
     loggerView_->Close(true);
 }
 
-void AppWorkflow::onCloseApp(const Message& message)
+void AppWorkflow::OnCloseApp(const wxCommandEvent& message)
 {
-    wxTheApp->CallAfter([this, message]() {
-        logger_->appendLogs(message.getLogs());
-        
-        closeApp();
-        });
+    CloseApp();
 }
 
 

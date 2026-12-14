@@ -1,0 +1,11 @@
+{
+    "multi_camera_calibration": {
+        "huber_loss_delta": 1.0,
+        "max_pnp_reproj_error": 2.0,
+        "max_solver_iterations": 200,
+        "min_corners_for_pnp": 1,
+        "min_shared_frames_for_edge": 3,
+        "solver_verbose": false,
+        "use_ransac_pnp": true
+    }
+}

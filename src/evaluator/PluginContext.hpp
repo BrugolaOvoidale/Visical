@@ -156,19 +156,4 @@ private:
 
     // Flag indicating if the plugin is active.
     bool enabled_;
-
-private:
-    // Concrete implementation of PluginContextInfo and ParameterOwnerInfoImpl used to provide a read-only interface to a PluginContext.
-    class PluginContextInfoImpl : public PluginContextInfo, public ParameterOwnerInfoImpl
-    {
-    public:
-        /** @throw std::invalid_argument if pluginContext is nullptr. */
-        PluginContextInfoImpl(const std::shared_ptr<const PluginContext>& pluginContext);
-
-    private:
-        bool isPluginEnabled() const override;
-
-    private:
-        const std::shared_ptr<const PluginContext> pluginContext_;
-    };
 };

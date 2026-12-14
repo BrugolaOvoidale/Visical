@@ -14,13 +14,13 @@
 #include <evaluator/PluginResult.hpp>
 #include <gui_elements/persistent_tooltip/PersistentToolTip.hpp>
 #include <gui_elements/parameter/ParameterWidgetEvents.hpp>
-#include "EvaluationPluginParametersFrame.hpp"
 #include "PluginPreviewWidget.hpp"
 #include "EvaluationPluginWidgetEvents.hpp"
 
 
 static const wxString METADATA_SEVERITY{ "Check status" };
 static const wxString METADATA_QUALITY_ISSUE_MSG{ "Quality message" };
+static const wxString SCORE_UNSET{ wxT("--.-- %") };
 
 ///////////////////////////////////////////////
 
@@ -34,8 +34,6 @@ EvaluationPluginWidget::EvaluationPluginWidget(
     const std::shared_ptr<PluginInfo>& plugin = pluginCtx->getPluginInfo();
 
     const wxString wxPluginId = plugin->name();
-
-    SetParameters(pluginCtx->getFilteredParams());
 
     SetDescription(plugin->description());
 
@@ -64,8 +62,6 @@ void EvaluationPluginWidget::UpdatePlugin(const std::shared_ptr<PluginContextInf
     if (!pluginCtx || pluginCtx->getPluginInfo()->id() != m_pluginId)
         return;
 
-    SetParameters(pluginCtx->getFilteredParams());
-
     SetActive(pluginCtx->isPluginEnabled());
 
     const std::shared_ptr<PluginInfo>& plugin = pluginCtx->getPluginInfo();
@@ -79,9 +75,13 @@ void EvaluationPluginWidget::UpdatePluginResult(const std::shared_ptr<PluginResu
     if (!pluginRes)
         return;
 
+    if (!IsActive())
+        return;
+
     const std::shared_ptr<PluginInfo>& plugin = pluginRes->plugin();
 
-    if (plugin->id() != m_pluginId) return;
+    if (plugin->id() != m_pluginId)
+        return;
 
     SetScore(pluginRes->score());
 
@@ -114,7 +114,7 @@ void EvaluationPluginWidget::UpdatePluginResult(const std::shared_ptr<PluginResu
             colour = BaseWidget::HIGHLIGHT_GREEN;
             break;
 
-        case EvaluationSeverity::INSUFFICIENT_DATA:
+        case EvaluationSeverity::NOT_APPLICABLE:
             metadata.emplace(METADATA_SEVERITY, "Insufficient data");
             [[fallthrough]]; 
         default:
@@ -123,19 +123,14 @@ void EvaluationPluginWidget::UpdatePluginResult(const std::shared_ptr<PluginResu
             break;
     }
 
-    metadata.emplace(METADATA_QUALITY_ISSUE_MSG, pluginRes->message());
+    if (!pluginRes->message().empty())
+    {
+        metadata.emplace(METADATA_QUALITY_ISSUE_MSG, pluginRes->message());
+    }
 
     SetColour(colour);
 
     UpdateMetadata(metadata);
-}
-
-void EvaluationPluginWidget::MarkParameterAsDirty(
-    const wxString& paramId,
-    const wxString& categoryId,
-    bool isDirty)
-{
-    m_pluginParametersFrame->MarkParameterAsDirty(paramId, categoryId, isDirty);
 }
 
 void EvaluationPluginWidget::SetActive(bool isActive)
@@ -235,17 +230,6 @@ double EvaluationPluginWidget::GetThreshold() const
     return m_threshold;
 }
 
-void EvaluationPluginWidget::SetParameters(const std::vector<std::shared_ptr<ParameterInfo>>& params)
-{
-    if (m_params == params)
-		return;
-
-	m_params = params;
-
-    if (IsInitialized())
-        DoSetParameters();
-}
-
 void EvaluationPluginWidget::EnableThreshold(bool enable)
 {
     if (m_isThresholdEnabled == enable)
@@ -264,16 +248,6 @@ void EvaluationPluginWidget::ClearData()
     UnsetScore();
 
     SetColour(BaseWidget::DEFAULT_GRAY);
-}
-
-void EvaluationPluginWidget::OpenParametersFrame()
-{
-    m_pluginParametersFrame->Open();
-}
-
-void EvaluationPluginWidget::CloseParametersFrame()
-{
-    m_pluginParametersFrame->Close();
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -319,7 +293,7 @@ wxPanel* EvaluationPluginWidget::CreateHeader()
     m_scoreItem = new wxStaticText(
         header,
         wxID_ANY,
-        wxT("--.-- %"),
+        SCORE_UNSET,
         wxDefaultPosition,
         wxDefaultSize,
         wxALIGN_RIGHT
@@ -375,7 +349,7 @@ wxPanel* EvaluationPluginWidget::CreateHeader()
     m_headerSizer->Add(m_showDebugResult, 0, wxALIGN_CENTER_VERTICAL | wxRESERVE_SPACE_EVEN_IF_HIDDEN);
 
 
-    wxBitmap gearBitmap = wxImage("resources/gear.png", wxBITMAP_TYPE_PNG).Rescale(18, 18);
+    wxBitmap gearBitmap = wxImage("resources/gear.png", wxBITMAP_TYPE_PNG).Rescale(18, 18, wxIMAGE_QUALITY_HIGH);
     m_pluginParametersBtn = new wxBitmapButton(header, wxID_ANY, gearBitmap);
     m_pluginParametersBtn->SetMinSize(m_widgetPanel->FromDIP(m_pluginParametersBtn->GetBestSize()));
     m_pluginParametersBtn->SetToolTip("Edit plugin parameters");
@@ -383,10 +357,6 @@ wxPanel* EvaluationPluginWidget::CreateHeader()
     BindSelectable(m_pluginParametersBtn, true);
 
     m_headerSizer->Add(m_pluginParametersBtn, 0, wxALIGN_CENTER_VERTICAL);
-
-    m_pluginParametersFrame = new EvaluationPluginParametersFrame(m_widgetPanel, GetNote());
-    m_pluginParametersFrame->Bind(GUI_SET_PARAM_VALUE, &EvaluationPluginWidget::OnSetPluginParameter, this);
-    m_pluginParametersFrame->Bind(GUI_RESET_PARAM, &EvaluationPluginWidget::OnResetPluginParameter, this);
 
     header->SetSizer(m_headerSizer);
 
@@ -405,8 +375,6 @@ void EvaluationPluginWidget::InitializeImpl()
         DoUnsetScore();
 
     DoSetThreshold();
-
-    DoSetParameters();
 
     DoEnableThreshold();
 
@@ -432,7 +400,7 @@ void EvaluationPluginWidget::DoSetNote()
 
 void EvaluationPluginWidget::DoUnsetScore()
 {
-    m_scoreItem->SetLabel(wxT("--.-- %"));
+    m_scoreItem->SetLabel(SCORE_UNSET);
 }
 
 void EvaluationPluginWidget::DoSetScore()
@@ -450,17 +418,12 @@ void EvaluationPluginWidget::DoSetThreshold()
     m_thresholdItem->SetValue(m_threshold);
 }
 
-void EvaluationPluginWidget::DoSetParameters()
-{
-    m_pluginParametersFrame->SetParameters(m_params);
-}
-
 void EvaluationPluginWidget::DoEnableThreshold()
 {
     m_thresholdItem->Enable(m_isThresholdEnabled);
 }
 
-void EvaluationPluginWidget::OnSpecializedWidgetClick(wxMouseEvent& event)
+void EvaluationPluginWidget::WidgetClickImpl(const wxMouseEvent& event)
 {
     // Let the parent know this plugin was clicked
     wxCommandEvent evt(GUI_SELECT_EVAL_PLUGIN, m_widgetPanel->GetId());
@@ -469,8 +432,6 @@ void EvaluationPluginWidget::OnSpecializedWidgetClick(wxMouseEvent& event)
 
     // Send it to parent
     ProcessEvent(evt);         // sends to this and upwards
-
-    event.Skip();
 }
 
 void EvaluationPluginWidget::OnEnable(wxCommandEvent& event)
@@ -478,6 +439,9 @@ void EvaluationPluginWidget::OnEnable(wxCommandEvent& event)
     const bool isChecked = m_isActiveItem->IsChecked();
 
     m_isActive = isChecked;
+
+    if (!m_isActive)
+        ClearData();
 
     // Let the parent know this plugin was toggled
     wxCommandEvent evt(GUI_ENABLE_DISABLE_EVAL_PLUGIN, m_widgetPanel->GetId());
@@ -492,8 +456,6 @@ void EvaluationPluginWidget::OnEnable(wxCommandEvent& event)
 
 void EvaluationPluginWidget::OnOpenPluginParametersFrame(wxCommandEvent& event)
 {
-    OpenParametersFrame();
-
     // Let the parent know this plugin frame was opened
     wxCommandEvent evt(GUI_OPEN_PLUGIN_PARAMS, m_widgetPanel->GetId());
     evt.SetString(GetPluginId());
@@ -521,31 +483,29 @@ void EvaluationPluginWidget::OnShowDebugResult(wxCommandEvent& event)
     event.Skip();
 }
 
+void EvaluationPluginWidget::SendChangeThreshold()
+{
+    // Let the parent know threshold changed
+    wxCommandEvent evt(GUI_SET_THRESHOLD_EVAL_PLUGIN, m_widgetPanel->GetId());
+    evt.SetString(GetPluginId());
+    evt.SetInt(GetThreshold());
+
+    // Send it to parent
+    ProcessEvent(evt);         // sends to this and upwards
+}
+
 void EvaluationPluginWidget::OnChangeThreshold(wxCommandEvent& event)
 {
-    m_debouncedThr = m_thresholdItem->GetValue();
+    if (event.GetEventType() == wxEVT_TEXT_ENTER)
+    {
+        SendChangeThreshold();
+    }
+    else
+    {
+        m_debouncedThr = m_thresholdItem->GetValue();
 
-    m_debounceTimer.StartOnce(800);
-}
-
-void EvaluationPluginWidget::OnSetPluginParameter(ParameterChangedEvent& event)
-{
-    ParameterChangedEvent clone(event);
-    clone.SetEventType(GUI_SET_PLUGIN_PARAM_VALUE);
-    clone.SetString(GetPluginId());
-
-    // Send it to parent
-    ProcessEvent(clone);         // sends to this and upwards
-}
-
-void EvaluationPluginWidget::OnResetPluginParameter(ParameterEvent& event)
-{
-    ParameterEvent clone(event);
-    clone.SetEventType(GUI_RESET_PLUGIN_PARAM);
-    clone.SetString(GetPluginId());
-
-    // Send it to parent
-    ProcessEvent(clone);         // sends to this and upwards
+        m_debounceTimer.StartOnce(800);
+    }
 }
 
 void EvaluationPluginWidget::OnDebounceTimer(wxTimerEvent&)
@@ -556,12 +516,5 @@ void EvaluationPluginWidget::OnDebounceTimer(wxTimerEvent&)
     m_threshold = m_debouncedThr.value();
     m_debouncedThr.reset();
 
-
-    // Let the parent know threshold changed
-    wxCommandEvent evt(GUI_SET_THRESHOLD_EVAL_PLUGIN, m_widgetPanel->GetId());
-    evt.SetString(GetPluginId());
-    evt.SetInt(GetThreshold());
-
-    // Send it to parent
-    ProcessEvent(evt);         // sends to this and upwards
+    SendChangeThreshold();
 }

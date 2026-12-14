@@ -1,24 +1,29 @@
 #pragma once
-#include <stdexcept>
 #include "BidirectionalObjectRegistry.hpp"
+#include <stdexcept>
+#include <mutex>
 
 
 template<typename T, typename ExternalId>
-void BidirectionalObjectRegistry<T, ExternalId>::clear()
+inline void BidirectionalObjectRegistry<T, ExternalId>::clear()
 {
+	std::unique_lock lock(mutex_);
+
 	idToObject_.clear();
 	extIdToId_.clear();
 	idToExtId_.clear();
 }
 
 template<typename T, typename ExternalId>
-BidirectionalObjectRegistry<T, ExternalId>::Id BidirectionalObjectRegistry<T, ExternalId>::insert(
-	const T& obj,
+inline BidirectionalObjectRegistry<T, ExternalId>::Id BidirectionalObjectRegistry<T, ExternalId>::insert(
+	T obj,
 	const ExternalId& extId)
 {
+	std::unique_lock lock(mutex_);
+
 	BidirectionalObjectRegistry<T, ExternalId>::Id assignedId(++idCounter_);
 
-	idToObject_.emplace(assignedId, obj);
+	idToObject_.emplace(assignedId, std::move(obj));
 
 	extIdToId_.emplace(extId, assignedId);
 
@@ -28,8 +33,44 @@ BidirectionalObjectRegistry<T, ExternalId>::Id BidirectionalObjectRegistry<T, Ex
 }
 
 template<typename T, typename ExternalId>
-std::optional<typename BidirectionalObjectRegistry<T, ExternalId>::Id> BidirectionalObjectRegistry<T, ExternalId>::remove(BidirectionalObjectRegistry<T, ExternalId>::Id toRemoveId)
+inline std::optional<typename BidirectionalObjectRegistry<T, ExternalId>::Id> BidirectionalObjectRegistry<T, ExternalId>::next(Id previous) const
 {
+	std::shared_lock lock(mutex_);
+
+	auto it = idToObject_.find(previous);
+	if (it == idToObject_.end())
+		return std::nullopt;
+
+	std::optional<BidirectionalObjectRegistry<T, ExternalId>::Id> nextId = std::nullopt;
+
+	// Erase from the main map
+	auto nextIt = std::next(it);
+
+	// Determine what to return
+	if (nextIt != idToObject_.end())
+	{
+		// There is a next element
+		nextId = nextIt->first;
+	}
+	else if (!idToObject_.empty())
+	{
+		// No next element, but not empty -> return previous element
+		nextId = std::prev(idToObject_.end())->first;
+	}
+	else
+	{
+		// Collection is now empty
+		nextId = BidirectionalObjectRegistry<T, ExternalId>::Id(0);
+	}
+
+	return nextId;
+}
+
+template<typename T, typename ExternalId>
+inline std::optional<typename BidirectionalObjectRegistry<T, ExternalId>::Id> BidirectionalObjectRegistry<T, ExternalId>::remove(BidirectionalObjectRegistry<T, ExternalId>::Id toRemoveId)
+{
+	std::unique_lock lock(mutex_);
+
 	auto it = idToObject_.find(toRemoveId);
 	if (it == idToObject_.end())
 		return std::nullopt;
@@ -67,8 +108,10 @@ std::optional<typename BidirectionalObjectRegistry<T, ExternalId>::Id> Bidirecti
 }
 
 template<typename T, typename ExternalId>
-std::optional<typename BidirectionalObjectRegistry<T, ExternalId>::Id> BidirectionalObjectRegistry<T, ExternalId>::remove(const ExternalId& toRemoveId)
+inline std::optional<typename BidirectionalObjectRegistry<T, ExternalId>::Id> BidirectionalObjectRegistry<T, ExternalId>::remove(const ExternalId& toRemoveId)
 {
+	std::unique_lock lock(mutex_);
+
 	auto it = extIdToId_.find(toRemoveId);
 	if (it == extIdToId_.end())
 		return std::nullopt;
@@ -77,11 +120,13 @@ std::optional<typename BidirectionalObjectRegistry<T, ExternalId>::Id> Bidirecti
 }
 
 template<typename T, typename ExternalId>
-bool BidirectionalObjectRegistry<T, ExternalId>::replace(
+inline bool BidirectionalObjectRegistry<T, ExternalId>::replace(
 	BidirectionalObjectRegistry<T, ExternalId>::Id toUpdateId,
-	const T& obj,
+	T obj,
 	const ExternalId& newExtId)
 {
+	std::unique_lock lock(mutex_);
+
 	auto it = idToObject_.find(toUpdateId);
 	if (it == idToObject_.end())
 		return false;
@@ -98,7 +143,7 @@ bool BidirectionalObjectRegistry<T, ExternalId>::replace(
 	extIdToId_.erase(oldExtId);
 
 	// Replace object
-	it->second = obj;
+	it->second = std::move(obj);
 
 	// Insert new mapping
 	extIdToId_.emplace(newExtId, toUpdateId);
@@ -108,14 +153,42 @@ bool BidirectionalObjectRegistry<T, ExternalId>::replace(
 }
 
 template<typename T, typename ExternalId>
-const std::map<typename BidirectionalObjectRegistry<T, ExternalId>::Id, T>& BidirectionalObjectRegistry<T, ExternalId>::getAll() const
+inline const std::map<typename BidirectionalObjectRegistry<T, ExternalId>::Id, T>& BidirectionalObjectRegistry<T, ExternalId>::getAll() const
 {
+	std::shared_lock lock(mutex_);
+
 	return idToObject_;
 }
 
 template<typename T, typename ExternalId>
-bool BidirectionalObjectRegistry<T, ExternalId>::contains(Id slot) const
+inline std::optional<typename BidirectionalObjectRegistry<T, ExternalId>::Id> BidirectionalObjectRegistry<T, ExternalId>::findId(const ExternalId& extId) const
 {
+	std::shared_lock lock(mutex_);
+
+	auto it = extIdToId_.find(extId);
+	if (it == extIdToId_.end())
+		return std::nullopt;
+
+	return it->second;
+}
+
+template<typename T, typename ExternalId>
+inline std::optional<ExternalId> BidirectionalObjectRegistry<T, ExternalId>::findId(const Id& slot) const
+{
+	std::shared_lock lock(mutex_);
+
+	auto it = idToExtId_.find(slot);
+	if (it == idToExtId_.end())
+		return std::nullopt;
+
+	return it->second;
+}
+
+template<typename T, typename ExternalId>
+inline bool BidirectionalObjectRegistry<T, ExternalId>::contains(Id slot) const
+{
+	std::shared_lock lock(mutex_);
+
 	auto it = idToObject_.find(slot);
 	if (it == idToObject_.end())
 		return false;
@@ -124,18 +197,18 @@ bool BidirectionalObjectRegistry<T, ExternalId>::contains(Id slot) const
 }
 
 template<typename T, typename ExternalId>
-bool BidirectionalObjectRegistry<T, ExternalId>::contains(const ExternalId& extId) const
+inline bool BidirectionalObjectRegistry<T, ExternalId>::contains(const ExternalId& extId) const
 {
-	auto it = extIdToId_.find(extId);
-	if (it == extIdToId_.end())
-		return false;
+	std::shared_lock lock(mutex_);
 
-	return true;
+	return findId(extId).has_value();
 }
 
 template<typename T, typename ExternalId>
-const T& BidirectionalObjectRegistry<T, ExternalId>::at(BidirectionalObjectRegistry<T, ExternalId>::Id slot) const
+inline const T& BidirectionalObjectRegistry<T, ExternalId>::at(BidirectionalObjectRegistry<T, ExternalId>::Id slot) const
 {
+	std::shared_lock lock(mutex_);
+
 	auto it = idToObject_.find(slot);
 	if (it == idToObject_.end())
 		throw std::out_of_range("BidirectionalObjectRegistry::at: slot not found");
@@ -144,9 +217,11 @@ const T& BidirectionalObjectRegistry<T, ExternalId>::at(BidirectionalObjectRegis
 }
 
 template<typename T, typename ExternalId>
-const T& BidirectionalObjectRegistry<T, ExternalId>::at(const ExternalId& extId) const
+inline const T& BidirectionalObjectRegistry<T, ExternalId>::at(const ExternalId& nextId) const
 {
-	auto it = extIdToId_.find(extId);
+	std::shared_lock lock(mutex_);
+
+	auto it = extIdToId_.find(nextId);
 	if (it == extIdToId_.end())
 		throw std::out_of_range("BidirectionalObjectRegistry::at: slot not found");
 
@@ -154,20 +229,43 @@ const T& BidirectionalObjectRegistry<T, ExternalId>::at(const ExternalId& extId)
 }
 
 template<typename T, typename ExternalId>
-size_t BidirectionalObjectRegistry<T, ExternalId>::size() const
+inline std::optional<T> BidirectionalObjectRegistry<T, ExternalId>::find(BidirectionalObjectRegistry<T, ExternalId>::Id slot) const
 {
+	try { return at(slot); } catch (...) {}
+
+	return std::nullopt;
+}
+
+template<typename T, typename ExternalId>
+inline std::optional<T> BidirectionalObjectRegistry<T, ExternalId>::find(const ExternalId& extId) const
+{
+	try { return at(extId); }
+	catch (...) {}
+
+	return std::nullopt;
+}
+
+template<typename T, typename ExternalId>
+inline size_t BidirectionalObjectRegistry<T, ExternalId>::size() const
+{
+	std::shared_lock lock(mutex_);
+
 	return idToObject_.size();
 }
 
 template<typename T, typename ExternalId>
-bool BidirectionalObjectRegistry<T, ExternalId>::empty() const
+inline bool BidirectionalObjectRegistry<T, ExternalId>::empty() const
 {
+	std::shared_lock lock(mutex_);
+
 	return idToObject_.empty();
 }
 
 template<typename T, typename ExternalId>
-const T& BidirectionalObjectRegistry<T, ExternalId>::front() const
+inline const T& BidirectionalObjectRegistry<T, ExternalId>::front() const
 {
+	std::shared_lock lock(mutex_);
+
 	if (idToObject_.empty())
 		throw std::out_of_range("BidirectionalObjectRegistry::front: slot not found");
 
@@ -175,10 +273,106 @@ const T& BidirectionalObjectRegistry<T, ExternalId>::front() const
 }
 
 template<typename T, typename ExternalId>
-const T& BidirectionalObjectRegistry<T, ExternalId>::back() const
+inline const T& BidirectionalObjectRegistry<T, ExternalId>::back() const
 {
+	std::shared_lock lock(mutex_);
+
 	if (idToObject_.empty())
 		throw std::out_of_range("BidirectionalObjectRegistry::back: slot not found");
 
-	return idToObject_.end()->second;
+	return std::prev(idToObject_.end())->second;
+}
+
+
+/////////////////////////////////////////////////////////////////
+/////////////////////////////////////////////////////////////////
+
+
+template<typename T, typename ExternalId>
+inline BidirectionalObjectRegistry<T, ExternalId>::Info::Info(const std::shared_ptr<BidirectionalObjectRegistry<T, ExternalId>>& registry)
+{
+	if (!registry)
+		throw std::invalid_argument("registry is nullptr");
+
+	registry_ = registry;
+}
+
+/////////////////////////////////////////////////////////////////
+
+template<typename T, typename ExternalId>
+inline const std::map<typename BidirectionalObjectRegistry<T, ExternalId>::Id, T>& BidirectionalObjectRegistry<T, ExternalId>::Info::getAll() const
+{
+	return registry_->getAll();
+}
+
+template<typename T, typename ExternalId>
+inline std::optional<typename BidirectionalObjectRegistry<T, ExternalId>::Id> BidirectionalObjectRegistry<T, ExternalId>::Info::findId(const ExternalId& extId) const
+{
+	return registry_->findId(extId);
+}
+
+template<typename T, typename ExternalId>
+inline std::optional<ExternalId> BidirectionalObjectRegistry<T, ExternalId>::Info::findId(const BidirectionalObjectRegistry<T, ExternalId>::Id& extId) const
+{
+	return registry_->findId(extId);
+}
+
+template<typename T, typename ExternalId>
+inline bool BidirectionalObjectRegistry<T, ExternalId>::Info::contains(Id slot) const
+{
+	return registry_->contains(slot);
+}
+
+template<typename T, typename ExternalId>
+inline bool BidirectionalObjectRegistry<T, ExternalId>::Info::contains(const ExternalId& extId) const
+{
+	return registry_->contains(extId);
+}
+
+template<typename T, typename ExternalId>
+inline const T& BidirectionalObjectRegistry<T, ExternalId>::Info::at(BidirectionalObjectRegistry<T, ExternalId>::Id slot) const
+{
+	return registry_->at(slot);
+}
+
+template<typename T, typename ExternalId>
+inline const T& BidirectionalObjectRegistry<T, ExternalId>::Info::at(const ExternalId& extId) const
+{
+	return registry_->at(extId);
+}
+
+template<typename T, typename ExternalId>
+inline std::optional<T> BidirectionalObjectRegistry<T, ExternalId>::Info::find(BidirectionalObjectRegistry<T, ExternalId>::Id slot) const
+{
+	return registry_->find(slot);
+}
+
+template<typename T, typename ExternalId>
+inline std::optional<T> BidirectionalObjectRegistry<T, ExternalId>::Info::find(const ExternalId& extId) const
+{
+	return registry_->find(extId);
+}
+
+template<typename T, typename ExternalId>
+inline size_t BidirectionalObjectRegistry<T, ExternalId>::Info::size() const
+{
+	return registry_->size();
+}
+
+template<typename T, typename ExternalId>
+inline bool BidirectionalObjectRegistry<T, ExternalId>::Info::empty() const
+{
+	return registry_->empty();
+}
+
+template<typename T, typename ExternalId>
+inline const T& BidirectionalObjectRegistry<T, ExternalId>::Info::front() const
+{
+	return registry_->front();
+}
+
+template<typename T, typename ExternalId>
+inline const T& BidirectionalObjectRegistry<T, ExternalId>::Info::back() const
+{
+	return registry_->back();
 }

@@ -1,6 +1,7 @@
 #pragma once
 #include <memory>
 #include <wx/panel.h>
+#include <mvc/view/BaseView.hpp>
 
 
 // Forward declarations
@@ -19,11 +20,11 @@ class PluginResult;
  *
  * This panel is split layout-wise and logically into two main scopes defined by PluginLocation:
  * 
- * 1. Per-Board: Configurations/Plugins operating on single boards.
+ * 1. Per-Entry: Configurations/Plugins operating on single entry.
  * 
- * 2. Per-Sequence: Configurations/Plugins operating across multiple sequential items.
+ * 2. Per-Sequence: Configurations/Plugins operating on a sequence of entries as a whole.
  */
-class EvaluationPanel : public wxPanel
+class EvaluationPanel : public BaseView, public wxPanel
 {
 public:
     //-----------------------------------------------------------------------------
@@ -35,8 +36,8 @@ public:
      * @brief Context scope identifier specifying where a plugin is applied within the UI.
      */
     enum class PluginLocation {
-        PER_BOARD,      ///< Plugin is assigned to the active individual circuit board scope.
-        PER_SEQUENCE    ///< Plugin is assigned to the running timeline/sequence scope.
+        PER_ENTRY,      ///< Plugin is assigned to the 'per-entry' scope.
+        PER_SEQUENCE    ///< Plugin is assigned to the 'per-sequence' scope.
     };
 
 
@@ -65,24 +66,10 @@ public:
     /**
      * @brief Selects and highlights a specific plugin within a target scope list.
      * @param pluginId Unique identifier of the plugin.
-     * @param where Target list scope (Board or Sequence).
+     * @param where Target list scope (Entry or Sequence).
      * @return true if found and selected successfully.
      */
     bool SetSelectedDebPlugin(const wxString& pluginId, PluginLocation where);
-
-    /**
-     * @brief Marks a specific configuration parameter inside a plugin as modified ("dirty").
-     * @param pluginId Unique identifier of the plugin.
-     * @param paramId Unique identifier of the parameter.
-     * @param categoryId Unique identifier of the parameter category.
-     * @param isDirty Flag state to assign.
-     */
-    void MarkPluginParameterAsDirty(
-        const wxString& pluginId,
-        const wxString& paramId,
-        const wxString& categoryId,
-        bool isDirty
-    );
 
     /**
      * @brief Retrieves the ID and location scope of the currently selected debug plugin.
@@ -119,7 +106,7 @@ public:
     /**
      * @brief Uniformly modifies the alert/warning threshold entry for all active elements in a scope.
      * @param threshold Floating point value threshold.
-     * @param where Target list scope (Board or Sequence).
+     * @param where Target list scope (Entry or Sequence).
      */
     void UpdateAllPluginsThreshold(
         double threshold,
@@ -136,28 +123,6 @@ public:
         PluginLocation where
     );
 
-    /** @brief Globally activates preview processing states for all items in a specified scope list. */
-    void EnableAllPluginsPreview(PluginLocation where);
-
-    /** @brief Activates the live visualization/preview processing flag for an individual plugin. */
-    void EnablePluginPreview(const wxString& pluginId);
-
-    /** @brief Disables live visualization/preview processing for an individual plugin in a designated scope. */
-    void DisablePluginPreview(
-        const wxString& pluginId,
-        PluginLocation where
-    );
-
-    /**
-     * @brief Resets and overrides the current batch view selection list with a fresh vector collection.
-     * @param plugins Collection of updated plugin context pointers.
-     * @param where Target layout area list selection.
-     */
-    void SetPluginsPreview(
-        const std::vector<std::shared_ptr<PluginContextInfo>>& plugins,
-        EvaluationPanel::PluginLocation where
-    );
-
     /** @brief Resets visual output fields inside a specified plugin row. */
     void ClearPlugin(const wxString& toClearId);
 
@@ -171,35 +136,22 @@ public:
     void RemoveAllPlugins(PluginLocation where);
 
 private:
-
     //-----------------------------------------------------------------------------
     // Events
     //-----------------------------------------------------------------------------
 
-    void OnBoardAddPlugin(wxCommandEvent& event);
+    void OnEntryOpenConfigFrame(wxCommandEvent& event);
 
-    void OnBoardRemovePlugin(wxCommandEvent& event);
+    void OnEntrySelectPlugin(wxCommandEvent& event);
 
-    void OnBoardOpenParamsFrame(wxCommandEvent& event);
+    void OnEntryShowDebResult(wxCommandEvent& event);
 
-    void OnBoardOpenConfigFrame(wxCommandEvent& event);
+    void OnEntryLoadPlugins(wxCommandEvent& event);
 
-    void OnBoardSelectPlugin(wxCommandEvent& event);
+    void OnEntrySavePlugins(wxCommandEvent& event);
 
-    void OnBoardShowDebResult(wxCommandEvent& event);
+    void OnEntryGlobalThr(wxCommandEvent& event);
 
-    void OnBoardLoadPlugins(wxCommandEvent& event);
-
-    void OnBoardSavePlugins(wxCommandEvent& event);
-
-    void OnBoardGlobalThr(wxCommandEvent& event);
-
-
-    void OnSequenceAddPlugin(wxCommandEvent& event);
-
-    void OnSequenceRemovePlugin(wxCommandEvent& event);
-
-    void OnSequenceOpenParamsFrame(wxCommandEvent& event);
 
     void OnSequenceOpenConfigFrame(wxCommandEvent& event);
 
@@ -214,32 +166,28 @@ private:
     void OnSequenceGlobalThr(wxCommandEvent& event);
 
 private:
-    wxBitmapButton* m_loadBoardPlugins;
+    wxBitmapButton* m_loadEntryPlugins;
 
-    wxBitmapButton* m_saveBoardPlugins;
+    wxBitmapButton* m_saveEntryPlugins;
 
-    wxBitmapButton* m_configBoardPlugins;
+    wxBitmapButton* m_configEntryPlugins;
 
-    wxButton* m_applyGlobalBoardThr;
+    wxButton* m_applyGlobalEntryThr;
 
-    wxSpinCtrl* m_globalBoardThr;
+    wxSpinCtrl* m_globalEntryThr;
 
-    EvaluationPluginWidgetList* m_boardPluginsList;
-
-    EvaluationPanelConfigFrame* m_boardConfigFrame;
+    EvaluationPluginWidgetList* m_entryPluginsList;
 
 
-    wxBitmapButton* m_loadBoardSeqPlugins;
+    wxBitmapButton* m_loadEntrySeqPlugins;
 
-    wxBitmapButton* m_saveBoardSeqPlugins;
+    wxBitmapButton* m_saveEntrySeqPlugins;
 
-    wxBitmapButton* m_configBoardSeqPlugins;
+    wxBitmapButton* m_configEntrySeqPlugins;
 
-    wxButton* m_applyGlobalBoardSeqThr;
+    wxButton* m_applyGlobalEntrySeqThr;
 
-    wxSpinCtrl* m_globalBoardSeqThr;
+    wxSpinCtrl* m_globalEntrySeqThr;
 
-    EvaluationPluginWidgetList* m_boardSequencePluginsList;
-
-	EvaluationPanelConfigFrame* m_sequenceConfigFrame;
+    EvaluationPluginWidgetList* m_entrySequencePluginsList;
 };

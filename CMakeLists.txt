@@ -16,8 +16,10 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_C_STANDARD 11)
 
+find_package(OpenGL REQUIRED)
 find_package(OpenCV CONFIG REQUIRED COMPONENTS core aruco)
-find_package(wxWidgets CONFIG REQUIRED COMPONENTS core base)
+find_package(Ceres REQUIRED SuiteSparse)
+find_package(wxWidgets CONFIG REQUIRED COMPONENTS core base gl)
 find_package(nlohmann_json CONFIG REQUIRED)
 if(WITH_GENICAM)
 	find_package(PkgConfig REQUIRED)
@@ -50,7 +52,6 @@ else()
         BUILD_WITH_INSTALL_RPATH FALSE
         SKIP_BUILD_RPATH TRUE
     )
-
 endif()
 
 
@@ -59,6 +60,12 @@ endif()
 target_include_directories(Visical PRIVATE
     src
 )
+
+
+# App manifest (Windows)
+if(WIN32)
+    target_sources(Visical PRIVATE platform/windows/app.manifest)
+endif()
 
 
 # Compile definitions
@@ -76,6 +83,8 @@ if(WIN32)
 
     target_compile_options(Visical PRIVATE
         /permissive-
+        /Zi
+        /INCREMENTAL
     )
 endif()
 
@@ -106,10 +115,19 @@ target_link_libraries(Visical PRIVATE
 	
     wx::core
     wx::base
+    wx::gl
+
+    OpenGL::GL
+
+    Ceres::ceres
 	
 	nlohmann_json::nlohmann_json
 )
 
 if(WITH_GENICAM)
 	target_link_libraries(Visical PRIVATE PkgConfig::aravis)
+endif()
+
+if(WIN32)
+    target_link_options(Visical PRIVATE /INCREMENTAL)
 endif()

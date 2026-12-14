@@ -3,7 +3,7 @@
 
 
 template<typename MessageType, typename Class>
-    requires std::derived_from<MessageType, Message>
+    requires std::derived_from<MessageType, IMessage>
 MemberHandler<MessageType, Class>::MemberHandler(
     Class* obj,
     void (Class::* method)(const MessageType&))
@@ -14,14 +14,14 @@ MemberHandler<MessageType, Class>::MemberHandler(
 ////////////////////////////////////////////////////
 
 template<typename MessageType, typename Class>
-    requires std::derived_from<MessageType, Message>
-void MemberHandler<MessageType, Class>::call(const Message* msg)
+    requires std::derived_from<MessageType, IMessage>
+void MemberHandler<MessageType, Class>::call(const IMessage* msg)
 {
     (object_->*method_)(*static_cast<const MessageType*>(msg));
 }
 
 template<typename MessageType, typename Class>
-    requires std::derived_from<MessageType, Message>
+    requires std::derived_from<MessageType, IMessage>
 bool MemberHandler<MessageType, Class>::matches(Class* obj, void (Class::* method)(const MessageType&)) const
 {
     return obj == object_ && method == method_;
@@ -32,15 +32,15 @@ bool MemberHandler<MessageType, Class>::matches(Class* obj, void (Class::* metho
 
 
 template<typename MessageType>
-    requires std::derived_from<MessageType, Message>
+    requires std::derived_from<MessageType, IMessage>
 LambdaHandler<MessageType>::LambdaHandler(std::function<void(const MessageType&)> fn)
     : fn_(std::move(fn))
 {
 }
 
 template<typename MessageType>
-    requires std::derived_from<MessageType, Message>
-void LambdaHandler<MessageType>::call(const Message* msg)
+    requires std::derived_from<MessageType, IMessage>
+void LambdaHandler<MessageType>::call(const IMessage* msg)
 {
     fn_(*static_cast<const MessageType*>(msg));
 }

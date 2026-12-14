@@ -4,7 +4,7 @@
 
 
 // Forward declarations
-class Message;
+class IMessage;
 
 
 /**
@@ -31,19 +31,19 @@ public:
 
     /**
      * @brief Executes the callback associated with this handler.
-     * @param message A pointer to the base Message object.
+     * @param message A pointer to the base IMessage object.
      */
-    virtual void call(const Message* message) = 0;
+    virtual void call(const IMessage* message) = 0;
 };
 
 
 /**
  * @brief Wraps a class member function to be used as a message callback.
- * @tparam MessageType The specific derived Message type this handler listens for.
+ * @tparam MessageType The specific derived IMessage type this handler listens for.
  * @tparam Class The class type containing the member function.
  */
 template<typename MessageType, typename Class>
-    requires std::derived_from<MessageType, Message>
+    requires std::derived_from<MessageType, IMessage>
 class MemberHandler : public IHandlerBase
 {
 public:
@@ -72,7 +72,7 @@ public:
      * @brief Casts the generic message and invokes the member function.
      * @param msg The message to process.
      */
-    void call(const Message* msg) override;
+    void call(const IMessage* msg) override;
 
     /**
      * @brief Checks if this handler matches a specific object-method pair.
@@ -94,10 +94,10 @@ private:
 
 /**
  * @brief Wraps a free function to be used as a message callback.
- * * @tparam MessageType The specific derived Message type this handler listens for.
+ * * @tparam MessageType The specific derived IMessage type this handler listens for.
  */
 template<typename MessageType>
-    requires std::derived_from<MessageType, Message>
+    requires std::derived_from<MessageType, IMessage>
 class LambdaHandler : public IHandlerBase
 {
 public:
@@ -122,7 +122,7 @@ public:
      * @brief Casts the generic message and invokes the stored function.
      * @param msg The message to process.
      */
-    void call(const Message* msg) override;
+    void call(const IMessage* msg) override;
 
 private:
     // Stored callback.

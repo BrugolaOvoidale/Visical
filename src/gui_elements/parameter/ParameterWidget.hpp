@@ -146,7 +146,7 @@ protected:
     //-----------------------------------------------------------------------------
 
     // Intercepts general clicking maps to safely catch tracking frame highlights.
-    void OnSpecializedWidgetClick(wxMouseEvent& event) override;
+    void WidgetClickImpl(const wxMouseEvent& event) override;
 
 private:
     // Orchestrates structural dynamic UI generation and base tracking behaviors.

@@ -1,4 +1,5 @@
 #pragma once
+#include <message_bus/MessageTag.hpp>
 #include <message_bus/types/MessageTaskP.hpp>
 #include "CameraState.hpp"
 

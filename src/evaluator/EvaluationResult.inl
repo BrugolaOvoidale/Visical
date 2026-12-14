@@ -43,12 +43,14 @@ void EvaluationResult<T>::init()
         return;
 	}
 
+    size_t notApplicableCount = 0;
+
     for (const auto& a : assessments_)
     {
         switch (a->severity())
         {
 		    case EvaluationSeverity::OK:
-                continue;
+                break;
 
 		    case EvaluationSeverity::WARNING:
 		    case EvaluationSeverity::CRITICAL:
@@ -56,10 +58,15 @@ void EvaluationResult<T>::init()
                 status_ = Status::HAS_ISSUES;
 			    return;
 
+            case EvaluationSeverity::NOT_APPLICABLE:
+                ++notApplicableCount;
+
+                break;
+
             default:
-                continue;
+                break;
         }
     }
 
-	status_ = Status::GOOD;
+	status_ = notApplicableCount == assessments_.size() ? Status::NOT_EVALUATED : Status::GOOD;
 }

@@ -1,48 +1,51 @@
 #include "Logger.hpp"
 
 
-Logger::Logger(size_t bufferSize) : bufferSize_(bufferSize)
+Logger::Logger(size_t bufferSize)
+    : bufferSize_(bufferSize),
+    logs_(std::make_unique<std::deque<Log>>())
 {
 
 }
 
 ////////////////////////////////////////////////////////////
 
-void Logger::appendLogs(Log logs)
+std::vector<size_t> Logger::appendLogs(std::vector<Log> logs) const
 {
-	const size_t bSize = bufferSize_.load();
+    const size_t bSize = bufferSize_.load();
 
-	if (bSize == 0)
-		return;
+    if (bSize == 0)
+        return {};
 
-	std::unique_lock lock(logsMutex_);
+    std::vector<size_t> poppedIndices;
 
-	if (logs_.size() == bSize)
-	{
-		logs_.pop_back();
-	}
+    {
+        std::unique_lock lock(logsMutex_);
 
-	logs_.push_back(std::move(logs));
+        for (auto& l : logs)
+        {
+            if (logs_->size() == bSize)
+            {
+                poppedIndices.push_back(logs_->size() - 1);
+
+                logs_->pop_back();
+            }
+
+            logs_->push_back(std::move(l));
+        }
+    }
+
+    return poppedIndices;
 }
 
-void Logger::appendLogs(std::vector<Log> logs)
+std::vector<size_t> Logger::appendLogs(Log logs) const
 {
-	std::unique_lock lock(logsMutex_);
-
-	for (auto& l : logs)
-	{
-		if (logs.size() == bufferSize_)
-		{
-			logs_.pop_back();
-		}
-
-		logs_.push_back(std::move(l));
-	}
+    return appendLogs(std::vector<Log>{ std::move(logs) });
 }
 
 std::vector<Log> Logger::getLogs() const
 {
-	std::shared_lock lock(logsMutex_);
+    std::shared_lock lock(logsMutex_);
 
-	return { logs_.begin(), logs_.end() };
+    return { logs_->begin(), logs_->end() };
 }

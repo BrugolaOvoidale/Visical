@@ -1,28 +1,27 @@
 #include "CalibratedBoard.hpp"
 #include <stdexcept>
 #include "../Board.hpp"
+#include "CalibratedFrameSet.hpp"
 
 
 CalibratedBoard::CalibratedBoard(
-	const std::shared_ptr<Board>& board,
-	const cv::Mat& rvec,
-	const cv::Mat& tvec,
+	const Board& board,
+	Pose pose,
 	double RMSerror,
 	double maxError)
+	: board_(board)
 {
-	if (!board->isDetected())
+	if (!board.isDetected())
 		throw std::invalid_argument("Cannot create a calibrated board with a non-detected board");
 
-	board_ = board;
-	rvec_ = rvec;
-	tvec_ = tvec;
+	pose_ = std::move(pose);
 	RMSerror_ = RMSerror;
 	maxError_ = maxError;
 }
 
 ////////////////////////////////////////////////
 
-const std::shared_ptr<Board>& CalibratedBoard::board() const
+const Board& CalibratedBoard::board() const
 {
 	return board_;
 }
@@ -37,12 +36,7 @@ double CalibratedBoard::maxError() const
 	return maxError_;
 }
 
-const cv::Mat& CalibratedBoard::rvec() const
+const Pose& CalibratedBoard::pose() const
 {
-	return rvec_;
-}
-
-const cv::Mat& CalibratedBoard::tvec() const
-{
-	return tvec_;
+	return pose_;
 }

@@ -70,7 +70,7 @@ private:
 
     TaskResult connectCamera() override;
 
-    TaskResult loadCameraParams(std::vector<std::shared_ptr<Parameter>>& features) override;
+    TaskResultP<std::vector<std::shared_ptr<ParameterInfo>>> loadCameraParams() override;
 
     TaskResult disconnectCamera() override;
 
@@ -86,37 +86,32 @@ private:
 
     TaskResult setStringParameter(
         const std::string& key,
+        const std::string& categoryId,
         const std::string& value
     ) override;
 
     TaskResult setIntParameter(
         const std::string& key,
+        const std::string& categoryId,
         int value
     ) override;
 
     TaskResult setDoubleParameter(
         const std::string& key,
+        const std::string& categoryId,
         double value
     ) override;
 
     TaskResult setBoolParameter(
         const std::string& key,
+        const std::string& categoryId,
         bool value
     ) override;
 
-    TaskResult executeCommand(
-        const std::string& key
+    TaskResult executeCommandSDK(
+        const std::string& key,
+        const std::string& categoryId
     ) override;
-
-    /**
-     * @brief Internal helper to enumerate all OpenCV VideoCapture properties.
-     * @param[out] features Vector to be populated with discovered parameters.
-     * @param[out] logs Vector to store diagnostic information during discovery.
-     */
-    void listAllFeatures(
-        std::vector<std::shared_ptr<Parameter>>& features,
-        std::vector<Log>& logs
-    );
 
 private:
     cv::VideoCapture cap_;

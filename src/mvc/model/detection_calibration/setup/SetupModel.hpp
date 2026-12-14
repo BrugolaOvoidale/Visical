@@ -1,20 +1,24 @@
 #pragma once
+#include <message_bus/MessageDispatcherProxy.hpp>
 #include <parameter/ParameterOwner.hpp>
 #include <calibration/CameraIntrinsics.hpp>
+#include <shared_object/SharedObject.hpp>
+#include "../common/Rig.hpp"
 
 
 // Forward declarations
-class SharedCameraIntrinsics;
+class CameraIntrinsicsBuilder;
+template <typename T> class MessageP;
 
 
 /**
  * @brief Manages the configuration and state of the camera setup and its intrinsics.
  * 
- * This class acts as a high-level controller for camera parameters, supporting
- * different operational modes (Automatic, Guided, Free).
- * It inherits from ParameterOwner to integrate with the application's parameters system.
+ * This class acts as a high-level controller for the camera intrinsics in the rig.
  */
-class SetupModel : public ParameterOwner, public std::enable_shared_from_this<SetupModel>
+class SetupModel :	public MessageDispatcherProxy,
+					public ParameterOwner,
+					public std::enable_shared_from_this<SetupModel>
 {
 public:
 	//-----------------------------------------------------------------------------
@@ -28,105 +32,62 @@ public:
 	// Construction from factories
 	//-----------------------------------------------------------------------------
 
-	/** @brief Initializes the model as a self-contained module. */
-	static std::shared_ptr<SetupModel> create();
-
-	/** @brief Initializes the model with an external SharedCameraIntrinsics. */
-	static std::shared_ptr<SetupModel> create(const std::shared_ptr<SharedCameraIntrinsics>& camIntrinsics);
+	/** @brief Initializes the model. */
+	static std::shared_ptr<SetupModel> create(const SharedObject<Rig>& rig);
 
 
 	//-----------------------------------------------------------------------------
 	// Class operators
 	//-----------------------------------------------------------------------------
 
-	TaskResult setParameter(
-		const std::string& paramId,
-		const std::string& categoryId,
-		const std::string& value
-	) override;
+	/** @brief Sets the cameras inside the underlying rig object. */
+	void setRig(
+		const std::string& referenceCameraId,
+		const std::vector<std::string>& camerasIds
+	);
 
-	TaskResult setParameter(
-		const std::string& paramId,
-		const std::string& categoryId,
-		int value
-	) override;
+	/** @brief Returns the underlying rig object. */
+	const SharedObject<Rig>& getRig() const;
 
-	TaskResult setParameter(
-		const std::string& paramId,
-		const std::string& categoryId,
-		double value
-	) override;
+	/** @brief Sets the default camera intrinsics mode. */
+	void setCameraIntrinsicsMode(CameraIntrinsics::Mode mode);
 
-	TaskResult setParameter(
-		const std::string& paramId,
-		const std::string& categoryId,
-		bool value
-	) override;
+	/** @brief Returns the default camera intrinsics mode. */
+	CameraIntrinsics::Mode getCameraIntrinsicsMode() const;
 
-	TaskResult setParameter(
-		const std::string& paramId,
-		const std::string& categoryId,
-		const std::variant<std::monostate, std::string, int, double, bool>& value
-	) override;
+	/** @brief Returns underlying CameraIntrinsics builder object for this camera. */
+	std::shared_ptr<CameraIntrinsicsBuilder> getBuilder(const std::string& cameraId);
 
-	TaskResult setParameters(const std::vector<DTO>& params) override;
-
-	TaskResult resetParameter(
-		const std::string& paramId,
-		const std::string& categoryId
-	) override;
-
-	TaskResult resetDirtyParameters() override;
-
-	/**
-	 * @brief Switches camera intrinsics to automatic mode.
-	 * See CamIntrinsics::automatic() for more details.
-	 */
-	TaskResult automaticMode();
-
-	/**
-	 * @brief Switches camera intrinsics to from hardware mode.
-	 * See CamIntrinsics::fromHardware() for more details.
-	 */
-	TaskResult fromHardwareMode();
-	
-	/**
-	 * @brief Switches camera intrinsics to free mode.
-	 * See CamIntrinsics::free() for more details.
-	 */
-	TaskResult freeMode();
-
-	/** @brief Returns the underlying camera intrinsics object. */
-	std::shared_ptr<SharedCameraIntrinsics> getCamIntrinsics() const;
-
-	/** @brief Retrieves metadata for all camera intrinsic parameters. */
-	std::vector<std::shared_ptr<ParameterInfo>> getCamIntrinsicsParameters() const;
-
-	/** @brief Retrieves metadata for parameters related to the distortion model. */
-	std::vector<std::shared_ptr<ParameterInfo>> getDistortionModelParameters() const;
-
-	/** @brief Retrieves metadata for parameters related to the camera matrix (K). */
-	std::vector<std::shared_ptr<ParameterInfo>> getCamMatrixParameters() const;
+	/** @brief Returns all the underlying CameraIntrinsics builder objects. */
+	std::vector<std::shared_ptr<CameraIntrinsicsBuilder>> getAllBuilders();
 
 private:
 	// Private constructor for self-contained creation.
-	SetupModel();
-
-	// Private constructor for dependency injection.
-	SetupModel(const std::shared_ptr<SharedCameraIntrinsics>& camIntrinsics);
+	SetupModel(const SharedObject<Rig>& rig);
 
 	// Internal initialization logic.
 	void init();
 
-	// Sets up the internal SharedCameraIntrinsics state.
-	void buildCamIntrinsics();
-
 	// Implementation of ParameterOwner interface for shared access.
 	std::shared_ptr<const ParameterOwner> getSharedParameterOwner() const override;
 
+	//-----------------------------------------------------------------------------
+	// Models messages
+	//-----------------------------------------------------------------------------
+
+	//
+	void builtCameraIntrinsics(const MessageP<CameraIntrinsics>& message);
+	void onBuiltCameraIntrinsics(const MessageP<CameraIntrinsics>& message);
+
 private:
-	// Managed camera intrinsics component.
-	std::shared_ptr<SharedCameraIntrinsics> camIntrinsics_;
+	mutable std::shared_mutex mutex_;
+
+	// Managed Rig component.
+	SharedObject<Rig> rig_;
+
+	CameraIntrinsics::Mode cameraIntrinsicsMode_{ CameraIntrinsics::Mode::AUTOMATIC };
+
+	std::unordered_map<std::string, std::shared_ptr<CameraIntrinsicsBuilder>> models_;
 
 	// Controls recompute of camera intrinsics if parameters are beign setted in batch
 	bool paramsBatchUpdating_{ false };

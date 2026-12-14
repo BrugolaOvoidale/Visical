@@ -35,7 +35,6 @@ void EvaluationPluginWidgetList::AppendPlugin(const std::shared_ptr<PluginContex
     // Bind custom event
     plugin->Bind(GUI_SELECT_EVAL_PLUGIN, &EvaluationPluginWidgetList::OnWidgetClicked, this);
     plugin->Bind(GUI_SHOW_DEB_RESULT, &EvaluationPluginWidgetList::OnShowDebugResult, this);
-    plugin->Bind(GUI_OPEN_PLUGIN_PARAMS, &EvaluationPluginWidgetList::OnOpenPluginParameters, this);
 
     BaseWidgetList::AppendWidget(plugin);
 }
@@ -73,6 +72,9 @@ void EvaluationPluginWidgetList::RemovePlugin(const wxString& toRemoveId)
     m_pluginIdtoItem.erase(toRemoveId);
 
     m_itemToPluginId.erase(plugin);
+
+    if (m_lastShowDebPlugin == plugin)
+        m_lastShowDebPlugin = nullptr;
 
     BaseWidgetList::RemoveWidget(plugin);
 }
@@ -121,15 +123,6 @@ void EvaluationPluginWidgetList::UncheckDebButton()
     m_lastShowDebPlugin = nullptr;
 }
 
-void EvaluationPluginWidgetList::CloseLastParametersFrame()
-{
-    // Deselect previous
-    if (m_lastParamsFrame)
-        m_lastParamsFrame->CloseParametersFrame();
-
-    m_lastParamsFrame = nullptr;
-}
-
 //////////////////////////////////////////////////////////////////////////
 
 void EvaluationPluginWidgetList::RemoveSelectedWidgetImpl(const std::shared_ptr<BaseWidget>& baseWidget)
@@ -141,12 +134,16 @@ void EvaluationPluginWidgetList::RemoveSelectedWidgetImpl(const std::shared_ptr<
     m_itemToPluginId.erase(toRemoveWidget);
 
     m_pluginIdtoItem.erase(toRemoveId);
+
+    if (m_lastShowDebPlugin == toRemoveWidget)
+        m_lastShowDebPlugin = nullptr;
 }
 
 void EvaluationPluginWidgetList::RemoveAllWidgetsImpl()
 {
     m_itemToPluginId.clear();
     m_pluginIdtoItem.clear();
+    m_lastShowDebPlugin = nullptr;
 }
 
 void EvaluationPluginWidgetList::OnShowDebugResult(wxCommandEvent& event)
@@ -176,28 +173,6 @@ void EvaluationPluginWidgetList::OnShowDebugResult(wxCommandEvent& event)
 
         m_lastShowDebPlugin = plugin;
     }
-
-    event.Skip();
-}
-
-void EvaluationPluginWidgetList::OnOpenPluginParameters(wxCommandEvent& event)
-{
-    const wxString& pluginId = event.GetString();
-
-    auto it = m_pluginIdtoItem.find(pluginId);
-    if (it == m_pluginIdtoItem.end())
-    {
-        event.Skip();
-        return;
-    }
-
-    std::shared_ptr<EvaluationPluginWidget> plugin = it->second;
-
-    // Deselect previous
-    if (m_lastParamsFrame && m_lastParamsFrame != plugin)
-        m_lastParamsFrame->CloseParametersFrame();
-
-    m_lastParamsFrame = plugin;
 
     event.Skip();
 }

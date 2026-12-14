@@ -4,19 +4,9 @@
 
 
 CameraAssistantControllerSettings::CameraAssistantControllerSettings()
+    : Settings(CONFIG_DIR, SETTINGS_FILE),
+    ModelSettings(PARAMS_FILE)
 {
-    std::string path = getSettingsPath();
-    if (path.empty())
-    {
-        path = getDefaultSettingsPath();
-
-        if (!path.empty())
-        {
-            setSettingsPath(path);
-        }
-    }
-
-    loadSettings();
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -25,25 +15,23 @@ TaskResult CameraAssistantControllerSettings::loadSettings()
 {
     try
     {
-        std::string path = getSettingsPath();
-
-        std::ifstream file(path);
+        std::ifstream file(settingsPath());
         if (!file.is_open())
         {
             return {
                 false,
-                { "Failed to open file: " + path, Log::Level::LVL_ERROR}
+                { "Failed to open file: " + settingsPath(), Log::Level::ERR}
             };
         }
 
-        nlohmann::json j = nlohmann::json::parse(file);
+        nlohmann::ordered_json j = nlohmann::json::parse(file);
 
         // Check if required keys exist
         if (!j.contains("discovery"))
         {
             return {
                 false,
-                { "Missing 'discovery' section in config", Log::Level::LVL_ERROR}
+                { "Missing 'discovery' section in config", Log::Level::ERR}
             };
         }
 
@@ -55,21 +43,21 @@ TaskResult CameraAssistantControllerSettings::loadSettings()
     {
         return {
             false,
-            { "JSON parse error in " + getSettingsPath() + ": " + e.what(), Log::Level::LVL_ERROR}
+            { "JSON parse error in " + settingsPath() + ": " + e.what(), Log::Level::ERR}
         };
     }
     catch (const nlohmann::json::type_error& e)
     {
         return {
             false,
-            { "JSON parse error in " + getSettingsPath() + ": " + e.what(), Log::Level::LVL_ERROR}
+            { "JSON parse error in " + settingsPath() + ": " + e.what(), Log::Level::ERR}
         };
     }
     catch (const nlohmann::json::out_of_range& e)
     {
         return {
             false,
-            { "Missing required field in " + getSettingsPath() + ": " + e.what(), Log::Level::LVL_ERROR}
+            { "Missing required field in " + settingsPath() + ": " + e.what(), Log::Level::ERR}
         };
     }
 
@@ -83,7 +71,7 @@ TaskResult CameraAssistantControllerSettings::saveSettings(
 {
     try
     {
-        nlohmann::json j;
+        nlohmann::ordered_json j;
 
         // Build calibration section
         j["discovery"] = {
@@ -95,13 +83,13 @@ TaskResult CameraAssistantControllerSettings::saveSettings(
 
 
         // Write to file
-        const std::string& path = getSettingsPath();
+        const std::string& path = settingsPath();
         std::ofstream file(path);
         if (!file.is_open())
         {
             return {
                 false,
-                { "Failed to open file: " + path, Log::Level::LVL_ERROR}
+                { "Failed to open file: " + path, Log::Level::ERR}
             };
         }
 
@@ -112,7 +100,7 @@ TaskResult CameraAssistantControllerSettings::saveSettings(
         {
             return {
                 false,
-                { "Failed to write file: " + path, Log::Level::LVL_ERROR}
+                { "Failed to write file: " + path, Log::Level::ERR}
             };
         }
     }
@@ -120,14 +108,14 @@ TaskResult CameraAssistantControllerSettings::saveSettings(
     {
         return {
             false,
-            { "JSON parse error in " + getSettingsPath() + ": " + e.what(), Log::Level::LVL_ERROR}
+            { "JSON parse error in " + settingsPath() + ": " + e.what(), Log::Level::ERR}
         };
     }
     catch (const std::exception& e)
     {
         return {
             false,
-            { "Exception while saving config in " + getSettingsPath() + ": " + e.what(), Log::Level::LVL_ERROR }
+            { "Exception while saving config in " + settingsPath() + ": " + e.what(), Log::Level::ERR }
         };
     }
 
@@ -142,28 +130,4 @@ void CameraAssistantControllerSettings::setCamerasConfigPath(const std::string& 
 const std::string& CameraAssistantControllerSettings::getCamerasConfigPath() const
 {
     return camerasConfigPath_;
-}
-
-///////////////////////////////////////////////////////////////////////////////
-
-std::string CameraAssistantControllerSettings::getDefaultSettingsPathImpl() const
-{
-    return getModuleDirImpl() +
-        PATH_SEP +
-        getDefaultSettingsFileName();
-}
-
-const std::string& CameraAssistantControllerSettings::getModuleDirImpl() const
-{
-    return CONFIG_DIR;
-}
-
-const std::string& CameraAssistantControllerSettings::getModelParamsFilePathImpl() const
-{
-    return PARAMS_FILE;
-}
-
-const std::string& CameraAssistantControllerSettings::getDefaultSettingsFileNameImpl() const
-{
-    return SETTINGS_FILE;
 }

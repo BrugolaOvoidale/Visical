@@ -4,22 +4,21 @@
 Board::Board(
     const CvImage& image,
     BoardPattern patternType,
-    cv::Size patternSize,
+    const std::shared_ptr<PatternParameters::Geometry>& patternGeometry,
     CvContour boardContour,
     std::vector<CvContour> marksContours,
     std::vector<cv::Point2f> imagePoints,
     std::vector<cv::Point3f> objectPoints,
-    const cv::Mat& rvec,
-    const cv::Mat& tvec,
+    Pose pose,
     std::vector<cv::Point2f> axes2D)
     : image_(image),
     patternType_(patternType),
-    patternSize_(patternSize),
+    patternGeometry_(patternGeometry),
     boardContour_(std::move(boardContour)),
     marksContours_(std::move(marksContours)),
     imagePoints_(std::move(imagePoints)),
     objectPoints_(std::move(objectPoints)),
-    pose_({ rvec, tvec }),
+    pose_(std::move(pose)),
     axes2D_(std::move(axes2D)),
     errorCode_(ErrorCode::NONE)
 {
@@ -30,13 +29,13 @@ Board::Board(
 Board Board::notDetected(
     const CvImage& image,
     BoardPattern patternType,
-    cv::Size patternSize)
+    const std::shared_ptr<PatternParameters::Geometry>& patternGeometry)
 {
     Board b;
 
 	b.image_ = image;
 	b.patternType_ = patternType;
-	b.patternSize_ = patternSize;
+	b.patternGeometry_ = patternGeometry;
 	b.errorCode_ = ErrorCode::NOT_DETECTED;
 
     return b;
@@ -45,7 +44,7 @@ Board Board::notDetected(
 Board Board::poseNotSolved(
     const CvImage& image,
     BoardPattern patternType,
-    cv::Size patternSize,
+    const std::shared_ptr<PatternParameters::Geometry>& patternGeometry,
     CvContour boardContour,
     std::vector<cv::Point2f> imagePoints,
     std::vector<cv::Point3f> objectPoints)
@@ -54,7 +53,7 @@ Board Board::poseNotSolved(
 
     b.image_ = image;
     b.patternType_ = patternType;
-    b.patternSize_ = patternSize;
+    b.patternGeometry_ = patternGeometry;
     b.boardContour_ = std::move(boardContour);
     b.imagePoints_ = std::move(imagePoints);
     b.objectPoints_ = std::move(objectPoints);
@@ -75,9 +74,9 @@ BoardPattern Board::patternType() const
     return patternType_;
 }
 
-cv::Size Board::patternSize() const
+const std::shared_ptr<PatternParameters::Geometry>& Board::patternGeometry() const
 {
-    return patternSize_;
+    return patternGeometry_;
 }
 
 const CvContour& Board::boardContour() const
@@ -100,7 +99,7 @@ const std::vector<cv::Point3f>& Board::objectPoints() const
     return objectPoints_;
 }
 
-const Board::Pose& Board::pose() const
+const Pose& Board::pose() const
 {
     return pose_;
 }

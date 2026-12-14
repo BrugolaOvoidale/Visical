@@ -1,7 +1,6 @@
 #include "CameraAssistantModel.hpp"
 #include <UtilityFunctions.hpp>
 #include <camera_manager/CameraManager.hpp>
-#include <camera_manager/ICameraProxy.hpp>
 #include <camera/CameraUtils.hpp>
 #include <camera/interfaces/aravis/AravisGenICamCamera.hpp>
 #include <camera/interfaces/openCV/OpenCVCamera.hpp>
@@ -9,7 +8,7 @@
 
 //////////////////////////////////////////////////////////////
 
-CameraAssistantModel::CameraAssistantModel(const std::shared_ptr<MessageLogger>& logger) : BaseModel(logger)
+CameraAssistantModel::CameraAssistantModel(const std::shared_ptr<Logger>& logger) : BaseModel(logger)
 {
     cameraManager_ = std::make_shared<CameraManager>();
 
@@ -18,7 +17,7 @@ CameraAssistantModel::CameraAssistantModel(const std::shared_ptr<MessageLogger>&
 
 CameraAssistantModel::CameraAssistantModel(
     const std::shared_ptr<CameraManager>& cameraManager,
-    const std::shared_ptr<MessageLogger>& logger) : BaseModel(logger)
+    const std::shared_ptr<Logger>& logger) : BaseModel(logger)
 {
     if (!cameraManager)
     {
@@ -49,7 +48,6 @@ TaskEnqueueResult CameraAssistantModel::autoDiscovery()
 {
     enqueueMessageTask(
         MSG_CAM_ASSIST_AUTO_DISCOVERY,
-        SourceId::none(),
         {},
         &CameraAssistantModel::autoDiscoveryTask,
         this
@@ -62,7 +60,6 @@ TaskEnqueueResult CameraAssistantModel::discoverInterface(CameraInterface interf
 {
     enqueueMessageTask(
         MSG_CAM_ASSIST_DISCOVER_INTERFACE,
-        SourceId::none(),
         {},
         &CameraAssistantModel::discoverInterfaceTask,
         this,
@@ -78,13 +75,12 @@ TaskEnqueueResult CameraAssistantModel::loadCamerasConfig(const std::vector<Came
     {
         return {
             TaskEnqueueResult::Status::REJECTED,
-            { "No cameras provided", Log::Level::LVL_ERROR }
+            { "No cameras provided", Log::Level::ERR }
         };
     }
 
     enqueueMessageTask(
         MSG_CAM_ASSIST_LOAD_CAM_FROM_CONFIG,
-        SourceId::none(),
         {},
         &CameraAssistantModel::loadCamerasConfigTask,
         this,
@@ -96,13 +92,13 @@ TaskEnqueueResult CameraAssistantModel::loadCamerasConfig(const std::vector<Came
 
 TaskEnqueueResult CameraAssistantModel::checkCamera(const std::string& cameraId)
 {
-    std::shared_ptr<ICameraProxy> camera = cameraManager_->getCameraProxy(cameraId);
+    std::optional<ICameraProxy> camera = cameraManager_->getCameraProxy(cameraId);
 
     if (!camera)
     {
         return {
             TaskEnqueueResult::Status::REJECTED,
-            { "Camera not found", Log::Level::LVL_ERROR }
+            { "Camera not found", Log::Level::ERR }
         };
     }
 
@@ -111,44 +107,69 @@ TaskEnqueueResult CameraAssistantModel::checkCamera(const std::string& cameraId)
 
 TaskEnqueueResult CameraAssistantModel::connectCamera(const std::string& cameraId)
 {
-    std::shared_ptr<ICameraProxy> camera = cameraManager_->getCameraProxy(cameraId);
+    std::optional<ICameraProxy> camera = cameraManager_->getCameraProxy(cameraId);
 
     if (!camera)
     {
         return {
             TaskEnqueueResult::Status::REJECTED,
-            { "Camera not found", Log::Level::LVL_ERROR }
+            { "Camera not found", Log::Level::ERR }
         };
     }
     
     return camera->connect();
 }
 
+TaskResult CameraAssistantModel::clearCamera(const std::string& cameraId)
+{
+    std::optional<ICameraProxy> camera = cameraManager_->getCameraProxy(cameraId);
+
+    if (!camera)
+    {
+        return {
+            false,
+            { "Camera not found", Log::Level::ERR }
+        };
+    }
+
+    camera->clearBuffer();
+
+    return true;
+}
+
 TaskEnqueueResult CameraAssistantModel::disconnectCamera(const std::string& cameraId)
 {
-    std::shared_ptr<ICameraProxy> camera = cameraManager_->getCameraProxy(cameraId);
+    std::optional<ICameraProxy> camera = cameraManager_->getCameraProxy(cameraId);
 
     if (!camera)
     {
         return {
             TaskEnqueueResult::Status::REJECTED,
-            { "Camera not found", Log::Level::LVL_ERROR }
+            { "Camera not found", Log::Level::ERR }
         };
     }
 
     return camera->disconnect();
 }
 
-std::shared_ptr<ICameraInfo> CameraAssistantModel::getCamera(const std::string& cameraId) const
+std::optional<CameraAssistantModel::CameraDescriptorInfo> CameraAssistantModel::getCamera(const std::string& cameraId) const
 {
-    std::shared_ptr<ICameraProxy> camera = cameraManager_->getCameraProxy(cameraId);
+    std::shared_lock lock(registeredCamerasMutex_);
 
-    if (!camera)
+    CameraDescriptor descr;
     {
-        return nullptr;
+        auto it = registeredCameras_.find(cameraId);
+        if (it == registeredCameras_.end())
+            return std::nullopt;
+
+        descr = it->second;
     }
 
-    return camera->getCameraView();
+    std::optional<ICameraProxy> camera = cameraManager_->getCameraProxy(cameraId);
+    if (!camera)
+        return std::nullopt;
+
+    return CameraDescriptorInfo{ camera->getCameraView(), descr.behaviour };
 }
 
 std::vector<CameraAssistantModel::CameraDescriptorInfo> CameraAssistantModel::getAllCameras() const
@@ -160,7 +181,7 @@ std::vector<CameraAssistantModel::CameraDescriptorInfo> CameraAssistantModel::ge
 
     for (const auto& descr : registeredCameras_)
     {
-        std::shared_ptr<ICameraProxy> camera = cameraManager_->getCameraProxy(descr.first);
+        std::optional<ICameraProxy> camera = cameraManager_->getCameraProxy(descr.first);
 
         if (!camera)
             continue;
@@ -177,17 +198,17 @@ TaskResult CameraAssistantModel::setCameraParameter(
     const std::string& categoryId,
     const std::string& value)
 {
-    std::shared_ptr<ICameraProxy> camera = cameraManager_->getCameraProxy(cameraId);
+    std::optional<ICameraProxy> camera = cameraManager_->getCameraProxy(cameraId);
 
     if (!camera)
     {
         return {
             false,
-            { "Camera not found", Log::Level::LVL_ERROR }
+            { "Camera not found", Log::Level::ERR }
         };
     }
     
-    return camera->setParameter(paramId, categoryId, value);
+    return camera->parameterOwner().setParameter(paramId, categoryId, value);
 }
 
 TaskResult CameraAssistantModel::setCameraParameter(
@@ -196,17 +217,17 @@ TaskResult CameraAssistantModel::setCameraParameter(
     const std::string& categoryId,
     int value)
 {
-    std::shared_ptr<ICameraProxy> camera = cameraManager_->getCameraProxy(cameraId);
+    std::optional<ICameraProxy> camera = cameraManager_->getCameraProxy(cameraId);
 
     if (!camera)
     {
         return {
             false,
-            { "Camera not found", Log::Level::LVL_ERROR }
+            { "Camera not found", Log::Level::ERR }
         };
     }
     
-    return camera->setParameter(paramId, categoryId, value);
+    return camera->parameterOwner().setParameter(paramId, categoryId, value);
 }
 
 TaskResult CameraAssistantModel::setCameraParameter(
@@ -215,17 +236,17 @@ TaskResult CameraAssistantModel::setCameraParameter(
     const std::string& categoryId,
     double value)
 {
-    std::shared_ptr<ICameraProxy> camera = cameraManager_->getCameraProxy(cameraId);
+    std::optional<ICameraProxy> camera = cameraManager_->getCameraProxy(cameraId);
 
     if (!camera)
     {
         return {
             false,
-            { "Camera not found", Log::Level::LVL_ERROR }
+            { "Camera not found", Log::Level::ERR }
         };
     }
     
-    return camera->setParameter(paramId, categoryId, value);
+    return camera->parameterOwner().setParameter(paramId, categoryId, value);
 }
 
 TaskResult CameraAssistantModel::setCameraParameter(
@@ -234,17 +255,17 @@ TaskResult CameraAssistantModel::setCameraParameter(
     const std::string& categoryId,
     bool value)
 {
-    std::shared_ptr<ICameraProxy> camera = cameraManager_->getCameraProxy(cameraId);
+    std::optional<ICameraProxy> camera = cameraManager_->getCameraProxy(cameraId);
 
     if (!camera)
     {
         return {
             false,
-            { "Camera not found", Log::Level::LVL_ERROR }
+            { "Camera not found", Log::Level::ERR }
         };
     }
     
-    return camera->setParameter(paramId, categoryId, value);
+    return camera->parameterOwner().setParameter(paramId, categoryId, value);
 }
 
 TaskResult CameraAssistantModel::executeCameraCommand(
@@ -252,17 +273,17 @@ TaskResult CameraAssistantModel::executeCameraCommand(
     const std::string& paramId,
     const std::string& categoryId)
 {
-    std::shared_ptr<ICameraProxy> camera = cameraManager_->getCameraProxy(cameraId);
+    std::optional<ICameraProxy> camera = cameraManager_->getCameraProxy(cameraId);
 
     if (!camera)
     {
         return {
             false,
-            { "Camera not found", Log::Level::LVL_ERROR }
+            { "Camera not found", Log::Level::ERR }
         };
     }
     
-    return camera->executeCommand(paramId, categoryId);
+    return camera->parameterOwner().executeCommand(paramId, categoryId);
 }
 
 TaskResult CameraAssistantModel::resetCameraParameter(
@@ -270,30 +291,30 @@ TaskResult CameraAssistantModel::resetCameraParameter(
     const std::string& paramId,
     const std::string& categoryId)
 {
-    std::shared_ptr<ICameraProxy> camera = cameraManager_->getCameraProxy(cameraId);
+    std::optional<ICameraProxy> camera = cameraManager_->getCameraProxy(cameraId);
 
     if (!camera)
     {
         return {
             false,
-            { "Camera not found", Log::Level::LVL_ERROR }
+            { "Camera not found", Log::Level::ERR }
         };
     }
 
-    return camera->resetParameter(paramId, categoryId);
+    return camera->parameterOwner().resetParameter(paramId, categoryId);
 }
 
 TaskResult CameraAssistantModel::setCameraParamsPersistence(
     const std::string& cameraId,
     bool arePersistent)
 {
-    std::shared_ptr<ICameraProxy> camera = cameraManager_->getCameraProxy(cameraId);
+    std::optional<ICameraProxy> camera = cameraManager_->getCameraProxy(cameraId);
 
     if (!camera)
     {
         return {
             false,
-            { "Camera not found", Log::Level::LVL_ERROR }
+            { "Camera not found", Log::Level::ERR }
         };
     }
 
@@ -412,7 +433,7 @@ TaskResult CameraAssistantModel::discoverInterfaceTask(CameraInterface interface
     default:
         return {
             false,
-            { "Interface not handled", Log::Level::LVL_ERROR }
+            { "Interface not handled", Log::Level::ERR }
         };
     }
 
@@ -425,7 +446,7 @@ TaskResult CameraAssistantModel::loadCamerasConfigTask(const std::vector<CameraD
     {
         return {
             false,
-            { "No cameras provided", Log::Level::LVL_ERROR }
+            { "No cameras provided", Log::Level::ERR }
         };
     }
 
@@ -435,39 +456,31 @@ TaskResult CameraAssistantModel::loadCamerasConfigTask(const std::vector<CameraD
     {
         if (cam.id.empty()) continue;
 
+        // If this cam is already pending or registered, skip
+        if (hasPendingRegistration(cam.id) || getCamera(cam.id))
+            continue;
+
         std::shared_ptr<ICamera> iCam;
         switch (cam.camInterface)
         {
 #ifdef WITH_GENICAM
         case CameraInterface::ARAVIS_GENICAM:
         {
-            iCam = CameraUtils::createAravisCam(cam.id);
+            iCam = AravisGenICamCamera::create(cam.id, cam.interfaceId);
 
-            if (!iCam)
-            {
-                exitLogs.push_back(
-                    { "Could not find camera Id: " + cam.id, Log::Level::LVL_ERROR }
-                );
-            }
             break;
         }
 #endif
         case CameraInterface::OPENCV:
         {
-            iCam = CameraUtils::createOpenCVCamera(cam.id);
+            iCam = OpenCVCamera::create(cam.id, cam.interfaceId);
 
-            if (!iCam)
-            {
-                exitLogs.push_back(
-                    { "Could not find camera Id: " + cam.id, Log::Level::LVL_ERROR }
-                );
-            }
             break;
         }
 
         default:
             exitLogs.push_back(
-                { "Interface not handled for camera Id: " + cam.id, Log::Level::LVL_ERROR }
+                { "Interface not handled for camera Id: " + cam.id, Log::Level::ERR }
             );
         }
 
@@ -490,13 +503,6 @@ void CameraAssistantModel::addPendingRegistration(CameraDescriptor reg)
     std::unique_lock lock(pendingRegistrationsMutex_);
 
     pendingRegistrations_[reg.id] = std::move(reg);
-}
-
-void CameraAssistantModel::removePendingRegistration(const std::string& cameraId)
-{
-    std::unique_lock lock(pendingRegistrationsMutex_);
-
-    pendingRegistrations_.erase(cameraId);
 }
 
 void CameraAssistantModel::acceptPendingRegistration(const std::string& cameraId)
@@ -532,7 +538,7 @@ bool CameraAssistantModel::hasPendingRegistration(const std::string& cameraId)
 
 void CameraAssistantModel::registerCamera(const CameraDescriptor& descr)
 {
-    std::shared_ptr<ICameraProxy> cam = cameraManager_->getCameraProxy(descr.id);
+    std::optional<ICameraProxy> cam = cameraManager_->getCameraProxy(descr.id);
     if (!cam)
         return;
 
@@ -545,7 +551,7 @@ void CameraAssistantModel::registerCamera(const CameraDescriptor& descr)
 
         registeredCameras_.emplace(descr.id, descr);
 
-        bindCameraMessages(cam);
+        bindCameraMessages(*cam);
     }
 
     if (descr.behaviour >= CameraBehaviour::AUTO_CHECK)
@@ -565,16 +571,18 @@ std::optional<CameraAssistantModel::CameraDescriptor> CameraAssistantModel::getC
     return it->second;
 }
 
-void CameraAssistantModel::bindCameraMessages(const std::shared_ptr<ICameraProxy>& cam)
+void CameraAssistantModel::bindCameraMessages(const ICameraProxy& cam)
 {
-    if (!cam)
-        return;
+    MessageDispatcherProxy dispatcher = cam.messageDispatcher();
 
-    cam->subscribe(MSG_CHECK_CAMERA, &CameraAssistantModel::onCameraCheck, this);
-    cam->subscribe(MSG_CONNECT_CAMERA, &CameraAssistantModel::onCameraConnection, this);
-    cam->subscribe(MSG_DISCONNECT_CAMERA, &CameraAssistantModel::onCameraDisconnection, this);
-    cam->subscribe(MSG_START_GRABBING, &CameraAssistantModel::onCameraStartLive, this);
-    cam->subscribe(MSG_STOP_GRABBING, &CameraAssistantModel::onCameraStopLive, this);
+    dispatcher.subscribe(MSG_CHECK_CAMERA, &CameraAssistantModel::onCameraCheck, this);
+    dispatcher.subscribe(MSG_CONNECT_CAMERA, &CameraAssistantModel::onCameraConnection, this);
+    dispatcher.subscribe(MSG_DISCONNECT_CAMERA, &CameraAssistantModel::onCameraDisconnection, this);
+    dispatcher.subscribe(MSG_START_GRABBING, &CameraAssistantModel::onCameraStartLive, this);
+    dispatcher.subscribe(MSG_STOP_GRABBING, &CameraAssistantModel::onCameraStopLive, this);
+    dispatcher.subscribe(MSG_ACQUIRED_FRAME_FAIL, &CameraAssistantModel::onCameraAcquistionFailed, this);
+
+    //dispatcher.subscribe(MSG_ACQUIRED_FRAME, &CameraAssistantModel::onCameraAcquistion, this);
 }
 
 void CameraAssistantModel::bindCameraMessages(const std::shared_ptr<ICamera>& cam)
@@ -587,27 +595,31 @@ void CameraAssistantModel::bindCameraMessages(const std::shared_ptr<ICamera>& ca
     cam->subscribe(MSG_DISCONNECT_CAMERA, &CameraAssistantModel::onCameraDisconnection, this);
     cam->subscribe(MSG_START_GRABBING, &CameraAssistantModel::onCameraStartLive, this);
     cam->subscribe(MSG_STOP_GRABBING, &CameraAssistantModel::onCameraStopLive, this);
+    cam->subscribe(MSG_ACQUIRED_FRAME_FAIL, &CameraAssistantModel::onCameraAcquistionFailed, this);
+
+    //cam->subscribe(MSG_ACQUIRED_FRAME, &CameraAssistantModel::onCameraAcquistion, this);
 }
 
 void CameraAssistantModel::doCameraCheck(const MessageTaskP<CameraState>& msg)
 {
-    const MessageTask::TaskStatus taskStatus = msg.status();
+    const MessageTaskBodyP<CameraState>& body = msg.body();
+    const MessageTaskBody::TaskStatus taskStatus = body.status();
 
-    if (taskStatus == MessageTask::TaskStatus::SUCCESS ||
-        taskStatus == MessageTask::TaskStatus::FAIL)
+    if (taskStatus == MessageTaskBody::TaskStatus::SUCCESS ||
+        taskStatus == MessageTaskBody::TaskStatus::FAIL)
     {
         MessageContext ctx;
-        ctx.setAttribute(CAM_SERIAL, msg.context().getAttribute<std::string>(CAM_SERIAL));
+        ctx.setAttribute(CAM_SERIAL, body.context().getAttribute<std::string>(CAM_SERIAL));
 
-        publish(MessageP<CameraState>(MSG_CAM_ASSIST_CHECK_CAMERA, msg.getPayload(), SourceId::none(), std::move(ctx)));
+        publish(MessageBodyP<CameraState>(MSG_CAM_ASSIST_CHECK_CAMERA, body.getPayload(), std::move(ctx)));
     }
 
-    if (taskStatus == MessageTask::TaskStatus::SUCCESS)
+    if (taskStatus == MessageTaskBody::TaskStatus::SUCCESS)
     {
-        const std::string& cameraId = msg.context().getAttribute<std::string>(CAM_SERIAL);
+        const std::string& cameraId = body.context().getAttribute<std::string>(CAM_SERIAL);
 
         std::optional<CameraAssistantModel::CameraDescriptor> descr = getCameraDescriptor(cameraId);
-        std::shared_ptr<ICameraProxy> cam = cameraManager_->getCameraProxy(cameraId);
+        std::optional<ICameraProxy> cam = cameraManager_->getCameraProxy(cameraId);
 
         if (cam && descr.has_value())
         {
@@ -619,7 +631,7 @@ void CameraAssistantModel::doCameraCheck(const MessageTaskP<CameraState>& msg)
         }
     }
 
-    UpdateLogsMessage(msg);
+    updateLogsMessage(msg);
 }
 
 void CameraAssistantModel::onCameraCheck(const MessageTaskP<CameraState>& msg)
@@ -629,20 +641,21 @@ void CameraAssistantModel::onCameraCheck(const MessageTaskP<CameraState>& msg)
 
 void CameraAssistantModel::doCameraConnection(const MessageTask& msg)
 {
-    const MessageTask::TaskStatus taskStatus = msg.status();
+    const MessageTaskBody& body = msg.body();
+    const MessageTaskBody::TaskStatus taskStatus = body.status();
 
-    if (taskStatus == MessageTask::TaskStatus::SUCCESS)
+    if (taskStatus == MessageTaskBody::TaskStatus::SUCCESS)
     {
-        const std::string& cameraId = msg.context().getAttribute<std::string>(CAM_SERIAL);
+        const std::string& cameraId = body.context().getAttribute<std::string>(CAM_SERIAL);
 
         MessageContext ctx;
         ctx.setAttribute(CAM_SERIAL, cameraId);
 
-        publish(Message(MSG_CAM_ASSIST_CONNECT_CAMERA_SUCCESS, SourceId::none(), std::move(ctx)));
+        publish(MessageBody(MSG_CAM_ASSIST_CONNECT_CAMERA_SUCCESS, std::move(ctx)));
 
 
         std::optional<CameraAssistantModel::CameraDescriptor> descr = getCameraDescriptor(cameraId);
-        std::shared_ptr<ICameraProxy> cam = cameraManager_->getCameraProxy(cameraId);
+        std::optional<ICameraProxy> cam = cameraManager_->getCameraProxy(cameraId);
 
         if (cam && descr.has_value())
         {
@@ -653,15 +666,15 @@ void CameraAssistantModel::doCameraConnection(const MessageTask& msg)
             }
         }
     }
-    else if (taskStatus == MessageTask::TaskStatus::FAIL)
+    else if (taskStatus == MessageTaskBody::TaskStatus::FAIL)
     {
         MessageContext ctx;
-        ctx.setAttribute(CAM_SERIAL, msg.context().getAttribute<std::string>(CAM_SERIAL));
+        ctx.setAttribute(CAM_SERIAL, body.context().getAttribute<std::string>(CAM_SERIAL));
 
-        publish(Message(MSG_CAM_ASSIST_CONNECT_CAMERA_FAIL, SourceId::none(), std::move(ctx)));
+        publish(MessageBody(MSG_CAM_ASSIST_CONNECT_CAMERA_FAIL, std::move(ctx)));
     }
 
-    UpdateLogsMessage(msg);
+    updateLogsMessage(msg);
 }
 
 void CameraAssistantModel::onCameraConnection(const MessageTask& msg)
@@ -671,18 +684,19 @@ void CameraAssistantModel::onCameraConnection(const MessageTask& msg)
 
 void CameraAssistantModel::doCameraDisconnection(const MessageTask& msg)
 {
-    const MessageTask::TaskStatus taskStatus = msg.status();
+    const MessageTaskBody& body = msg.body();
+    const MessageTaskBody::TaskStatus taskStatus = body.status();
 
-    if (taskStatus == MessageTask::TaskStatus::SUCCESS ||
-        taskStatus == MessageTask::TaskStatus::FAIL)
+    if (taskStatus == MessageTaskBody::TaskStatus::SUCCESS ||
+        taskStatus == MessageTaskBody::TaskStatus::FAIL)
     {
         MessageContext ctx;
-        ctx.setAttribute(CAM_SERIAL, msg.context().getAttribute<std::string>(CAM_SERIAL));
+        ctx.setAttribute(CAM_SERIAL, body.context().getAttribute<std::string>(CAM_SERIAL));
 
-        publish(Message(MSG_CAM_ASSIST_DISCONNECT_CAMERA, SourceId::none(), std::move(ctx)));
+        publish(MessageBody(MSG_CAM_ASSIST_DISCONNECT_CAMERA, std::move(ctx)));
     }
 
-    UpdateLogsMessage(msg);
+    updateLogsMessage(msg);
 }
 
 void CameraAssistantModel::onCameraDisconnection(const MessageTask& msg)
@@ -692,17 +706,18 @@ void CameraAssistantModel::onCameraDisconnection(const MessageTask& msg)
 
 void CameraAssistantModel::doCameraStartLive(const MessageTask& msg)
 {
-    const MessageTask::TaskStatus taskStatus = msg.status();
+    const MessageTaskBody& body = msg.body();
+    const MessageTaskBody::TaskStatus taskStatus = body.status();
 
-    if (taskStatus == MessageTask::TaskStatus::SUCCESS)
+    if (taskStatus == MessageTaskBody::TaskStatus::SUCCESS)
     {
         MessageContext ctx;
-        ctx.setAttribute(CAM_SERIAL, msg.context().getAttribute<std::string>(CAM_SERIAL));
+        ctx.setAttribute(CAM_SERIAL, body.context().getAttribute<std::string>(CAM_SERIAL));
 
-        publish(Message(MSG_CAM_ASSIST_CAM_START_LIVE, SourceId::none(), std::move(ctx)));
+        publish(MessageBody(MSG_CAM_ASSIST_CAM_START_LIVE, std::move(ctx)));
     }
 
-    UpdateLogsMessage(msg);
+    updateLogsMessage(msg);
 }
 
 void CameraAssistantModel::onCameraStartLive(const MessageTask& msg)
@@ -712,18 +727,19 @@ void CameraAssistantModel::onCameraStartLive(const MessageTask& msg)
 
 void CameraAssistantModel::doCameraStopLive(const MessageTask& msg)
 {
-    const MessageTask::TaskStatus taskStatus = msg.status();
+    const MessageTaskBody& body = msg.body();
+    const MessageTaskBody::TaskStatus taskStatus = body.status();
 
-    if (taskStatus == MessageTask::TaskStatus::SUCCESS ||
-        taskStatus == MessageTask::TaskStatus::FAIL)
+    if (taskStatus == MessageTaskBody::TaskStatus::SUCCESS ||
+        taskStatus == MessageTaskBody::TaskStatus::FAIL)
     {
         MessageContext ctx;
-        ctx.setAttribute(CAM_SERIAL, msg.context().getAttribute<std::string>(CAM_SERIAL));
+        ctx.setAttribute(CAM_SERIAL, body.context().getAttribute<std::string>(CAM_SERIAL));
 
-        publish(Message(MSG_CAM_ASSIST_CAM_STOP_LIVE, SourceId::none(), std::move(ctx)));
+        publish(MessageBody(MSG_CAM_ASSIST_CAM_STOP_LIVE, std::move(ctx)));
     }
 
-    UpdateLogsMessage(msg);
+    updateLogsMessage(msg);
 }
 
 void CameraAssistantModel::onCameraStopLive(const MessageTask& msg)
@@ -731,26 +747,47 @@ void CameraAssistantModel::onCameraStopLive(const MessageTask& msg)
     worker_.enqueueTask(&CameraAssistantModel::doCameraStopLive, this, msg);
 }
 
+void CameraAssistantModel::doCameraAcquistion(const Message& msg)
+{
+    updateLogsMessage(msg);
+}
+
+void CameraAssistantModel::onCameraAcquistion(const Message& msg)
+{
+    worker_.enqueueTask(&CameraAssistantModel::doCameraAcquistion, this, msg);
+}
+
+void CameraAssistantModel::doCameraAcquistionFailed(const Message& msg)
+{
+    updateLogsMessage(msg);
+}
+
+void CameraAssistantModel::onCameraAcquistionFailed(const Message& msg)
+{
+    worker_.enqueueTask(&CameraAssistantModel::doCameraAcquistionFailed, this, msg);
+}
+
 void CameraAssistantModel::doCameraTakeSnap(const MessageTask& msg)
 {
-    const MessageTask::TaskStatus taskStatus = msg.status();
+    const MessageTaskBody& body = msg.body();
+    const MessageTaskBody::TaskStatus taskStatus = body.status();
 
-    if (taskStatus == MessageTask::TaskStatus::SUCCESS)
+    if (taskStatus == MessageTaskBody::TaskStatus::SUCCESS)
     {
         MessageContext ctx;
-        ctx.setAttribute(CAM_SERIAL, msg.context().getAttribute<std::string>(CAM_SERIAL));
+        ctx.setAttribute(CAM_SERIAL, body.context().getAttribute<std::string>(CAM_SERIAL));
 
-        publish(Message(MSG_CAM_ASSIST_CAM_SNAP_SUCCESS, SourceId::none(), std::move(ctx)));
+        publish(MessageBody(MSG_CAM_ASSIST_CAM_SNAP_SUCCESS, std::move(ctx)));
     }
-    else if (taskStatus == MessageTask::TaskStatus::FAIL)
+    else if (taskStatus == MessageTaskBody::TaskStatus::FAIL)
     {
         MessageContext ctx;
-        ctx.setAttribute(CAM_SERIAL, msg.context().getAttribute<std::string>(CAM_SERIAL));
+        ctx.setAttribute(CAM_SERIAL, body.context().getAttribute<std::string>(CAM_SERIAL));
 
-        publish(Message(MSG_CAM_ASSIST_CAM_SNAP_FAIL, SourceId::none(), std::move(ctx)));
+        publish(MessageBody(MSG_CAM_ASSIST_CAM_SNAP_FAIL, std::move(ctx)));
     }
 
-    UpdateLogsMessage(msg);
+    updateLogsMessage(msg);
 }
 
 void CameraAssistantModel::onCameraTakeSnap(const MessageTask& msg)
@@ -760,7 +797,7 @@ void CameraAssistantModel::onCameraTakeSnap(const MessageTask& msg)
 
 void CameraAssistantModel::doRegisterCamera(const Message& msg)
 {
-    const std::string camId = msg.context().getAttribute<std::string>(CAM_SERIAL);
+    const std::string camId = msg.body().context().getAttribute<std::string>(CAM_SERIAL);
 
     if (hasPendingRegistration(camId))
     {
@@ -773,11 +810,11 @@ void CameraAssistantModel::doRegisterCamera(const Message& msg)
 
     MessageContext ctx;
     ctx.setAttribute(CAM_SERIAL, camId);
-    publish(Message(MSG_CAM_ASSIST_REGISTER_CAM, SourceId::none(), std::move(ctx)));
+    publish(MessageBody(MSG_CAM_ASSIST_REGISTER_CAM, std::move(ctx)));
 
     getCameraDescriptor(camId);
 
-    UpdateLogsMessage(msg);
+    updateLogsMessage(msg);
 }
 
 void CameraAssistantModel::onRegisterCamera(const Message& msg)
@@ -787,7 +824,7 @@ void CameraAssistantModel::onRegisterCamera(const Message& msg)
 
 void CameraAssistantModel::doUnregisterCamera(const Message& msg)
 {
-    const std::string camId = msg.context().getAttribute<std::string>(CAM_SERIAL);
+    const std::string camId = msg.body().context().getAttribute<std::string>(CAM_SERIAL);
 
     {
         std::unique_lock lock(registeredCamerasMutex_);
@@ -797,9 +834,9 @@ void CameraAssistantModel::doUnregisterCamera(const Message& msg)
 
     MessageContext ctx;
     ctx.setAttribute(CAM_SERIAL, camId);
-    publish(Message(MSG_CAM_ASSIST_UNREGISTER_CAM, SourceId::none(), std::move(ctx)));
+    publish(MessageBody(MSG_CAM_ASSIST_UNREGISTER_CAM, std::move(ctx)));
 
-    UpdateLogsMessage(msg);
+    updateLogsMessage(msg);
 }
 
 void CameraAssistantModel::onUnregisterCamera(const Message& msg)

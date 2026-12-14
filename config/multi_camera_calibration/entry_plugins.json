@@ -1,0 +1,17 @@
+[
+    {
+        "id": "frame_set_rms_reproj_error",
+        "threshold": 70.0,
+        "enabled": true,
+        "parameters": {
+            "frame_set_rms_reproj_error": {
+                "excellent_rms_error": {
+                    "value": 0.5
+                },
+                "max_rms_error": {
+                    "value": 1.0
+                }
+            }
+        }
+    }
+]

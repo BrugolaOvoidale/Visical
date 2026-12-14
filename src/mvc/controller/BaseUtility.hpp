@@ -58,6 +58,13 @@ protected:
     static std::variant<std::monostate, std::string, int, double, bool> jsonToVariant(const nlohmann::json& j);
 
     /**
+     * @brief Convertsa C++ variant to a JSON basic type.
+     * @param A variant containing monostate, string, int, double, or bool.
+     * @return The JSON node (expected to be a primitive type).
+     */
+    static nlohmann::json variantToJson(const std::variant<std::monostate, std::string, int, double, bool>& variant);
+
+    /**
      * @brief Assigns a parameter's value to a specific JSON node.
      */
     static void assignParamValue(nlohmann::json& node, const std::shared_ptr<ParameterInfo>& param);

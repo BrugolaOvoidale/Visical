@@ -31,20 +31,20 @@ public:
     //-----------------------------------------------------------------------------
 
     /**
-     * @brief Assigns and validates an existing cv::Mat.
+     * @brief Assigns and validates an existing cv::Matx33d.
      * @param imageSize Dimensions of the calibration image.
      * @param camMatrix A 3x3 matrix.
      * @param distModel Associated distortion model.
      */
     CameraIntrinsics(
         const cv::Size& imageSize,
-        const cv::Mat& camMatrix,
+        cv::Matx33d camMatrix,
         DistortionModel distModel
     );
     CameraIntrinsics(
         int imageWidth,
         int imageHeight,
-        const cv::Mat& camMatrix,
+        cv::Matx33d camMatrix,
         DistortionModel distModel
     );
 
@@ -122,20 +122,27 @@ public:
 
 
     //-----------------------------------------------------------------------------
+    // Logical operators
+    //-----------------------------------------------------------------------------
+
+    bool operator==(const CameraIntrinsics& other) const;
+
+
+    //-----------------------------------------------------------------------------
     // Class operators
     //-----------------------------------------------------------------------------
 
     /**
-     * @brief Checks if a camera matrix is mathematically valid (3x3, numeric).
+     * @brief Checks if a camera matrix is mathematically valid (numeric).
      * @throw std::invalid_argument if the matrix is malformed.
      */
-    static void validateCamMatrix(const cv::Mat& camMatrix);
+    static void validateCamMatrix(const cv::Matx33d& camMatrix);
 
     /** @brief Returns the image dimensions in pixels. */
     const cv::Size& imageSize() const;
 
     /** @brief Returns the 3x3 intrinsic camera matrix. */
-    const cv::Mat& cameraMatrix() const;
+    const cv::Matx33d& cameraMatrix() const;
 
     /** @brief Returns the distortion model (coefficients and type). */
     const DistortionModel& distortionModel() const;
@@ -148,7 +155,7 @@ private:
     CameraIntrinsics(
         Mode mode,
         const cv::Size& imageSize,
-        const cv::Mat& camMatrix,
+        cv::Matx33d camMatrix,
         DistortionModel distModel
     );
 
@@ -157,8 +164,15 @@ private:
         Mode mode,
         int imageWidth,
         int imageHeight,
-        const cv::Mat& camMatrix,
+        cv::Matx33d camMatrix,
         DistortionModel distModel
+    );
+
+    // Compare two camera matrix from two valid cv::Matx33d
+    static bool compareMatrix(
+        const cv::Matx33d& mat1,
+        const cv::Matx33d& mat2,
+        double eps = 1e-9
     );
 
 private:
@@ -168,7 +182,7 @@ private:
     cv::Size imageSize_;
 
     // Intrinsics matrix
-    cv::Mat cameraMatrix_;
+    cv::Matx33d cameraMatrix_;
 
 	// Distortion model (coefficients and type)
     DistortionModel distModel_;

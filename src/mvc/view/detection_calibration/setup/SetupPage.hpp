@@ -9,8 +9,10 @@ class ParameterInfo;
 class ParameterWidgetList;
 class wxBitmapButton;
 class wxStaticText;
+class wxChoice;
 class wxRadioButton;
 class wxStaticBoxSizer;
+class RigPanel;
 
 
 /**
@@ -29,12 +31,21 @@ public:
     //-----------------------------------------------------------------------------
     
     /**
-     * @brief Vsual containers where parameter subsets are rendered.
+     * @brief
+     */
+    enum class CameraIntrinsicsMode {
+        AUTOMATIC,          ///< 
+        FROM_HARDWARE,      ///< 
+        FREE,               ///< 
+    };
+    
+    /**
+     * @brief Visual containers where parameter subsets are rendered.
      */
     enum class ParameterLocation {
-        DISTORTION_MODEL,   ///< The Distortion Model parameter list box.
-        CAMERA_INTRINSICS,  ///< The Camera Intrinsics parameter list box.
-        CAMERA_MATRIX       ///< The Raw Camera Matrix parameter list box.
+        DISTORTION_MODEL,       ///< The Distortion Model parameter list box.
+        CAMERA_INTRINSICS,      ///< The Camera Intrinsics parameter list box.
+        CAMERA_MATRIX,          ///< The Raw Camera Matrix parameter list box.
     };
 
 
@@ -95,17 +106,29 @@ public:
         bool isDirty
     );
 
-    /** @brief Programmatically activates Automatic Mode. */
-    void AutomaticMode();
+    /** @brief Programmatically activates specified mode. */
+    void SetCameraIntrinsicsMode(CameraIntrinsicsMode mode);
 
-    /** @brief Programmatically activates From Hardware Mode. */
-    void FromHardwareMode();
+    /** @brief Returns the current camera intrinsics mode. */
+    CameraIntrinsicsMode GetCameraIntrinsicsMode() const;
 
-    /** @brief Programmatically activates Free Mode. */
-    void FreeMode();
+    /** @brief Update the label according to the current selected camera in the rig panel. */
+    void UpdateCameraIntrinsicsLabel();
+
+    /** @brief Returns the panel that handles cameras on the rig. */
+    RigPanel* GetRigPanel() const;
 
 private:
-    void CreateTab();
+    void BuildUI();
+
+    //Programmatically activates Automatic Mode.
+    void AutomaticMode();
+
+    // Programmatically activates From Hardware Mode.
+    void FromHardwareMode();
+
+    // Programmatically activates Free Mode.
+    void FreeMode();
 
 
     //-----------------------------------------------------------------------------
@@ -127,6 +150,8 @@ private:
     void OnFreeMode(wxCommandEvent& event);
 
 private:
+    CameraIntrinsicsMode m_cameraIntrinsicsMode;
+
     wxBitmapButton* m_loadConfig;
     wxBitmapButton* m_saveConfig;
 
@@ -135,11 +160,15 @@ private:
     wxBitmapButton* m_loadModelParams;
     wxBitmapButton* m_saveModelParams;
 
+    RigPanel* m_rigPanel;
+
     wxRadioButton* m_automaticRadio;
+
+    wxStaticBoxSizer* m_camIntrinsicsBox;
 
     wxRadioButton* m_fromHardwareRadio;
     wxStaticBoxSizer* m_distModelBox;
-    wxStaticBoxSizer* m_camIntrinsicsBox;
+    wxStaticBoxSizer* m_camIntrinsicsParamsBox;
 
     wxRadioButton* m_freeRadio;
     wxStaticBoxSizer* m_camMatrixBox;

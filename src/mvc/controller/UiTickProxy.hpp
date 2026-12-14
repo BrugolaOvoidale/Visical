@@ -51,6 +51,6 @@ private:
     // The user-defined function to call.
     std::function<void(void)> callback_;
 
-    //The underlying wxWidgets timer object.
+    // The underlying wxWidgets timer object.
     wxTimer timer_;
 };

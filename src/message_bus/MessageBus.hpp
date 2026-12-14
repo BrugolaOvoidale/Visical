@@ -6,12 +6,12 @@
 
 
 // Forward declarations
-class Message;
+class IMessage;
 class IHandlerBase;
 
 
 /**
- * @brief Base interface for Message Bus system.
+ * @brief Base interface for IMessage Bus system.
  * 
  * Provides a polymorphic base to allow storing different specialized
  * MessageBus types in a common collection.
@@ -32,10 +32,10 @@ public:
  * It uses a builder pattern for subscriptions, allowing users to attach filters.
  * 
  * @tparam MessageType The specific message class handled by this bus.
- * Must derive from Message.
+ * Must derive from IMessage.
  */
 template<typename MessageType>
-    requires std::derived_from<MessageType, Message>
+    requires std::derived_from<MessageType, IMessage>
 class MessageBus : public IMessageBus
 {
 public:
@@ -99,7 +99,7 @@ public:
     void publish(const MessageType& message);
 
 private:
-    mutable std::mutex mutex_;
+    mutable std::recursive_mutex mutex_;
 
     std::vector<std::pair<std::shared_ptr<IHandlerBase>, std::shared_ptr<MessageSubscription<MessageType>>>> messages_;
 };

@@ -71,7 +71,7 @@ private:
     // Events
     //-----------------------------------------------------------------------------
 
-    void OnSpecializedWidgetClick(wxMouseEvent& event) override;
+    void WidgetClickImpl(const wxMouseEvent& event) override;
 
     void OnAddRemovePlugin(wxCommandEvent& event);
 

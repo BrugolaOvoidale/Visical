@@ -1,5 +1,5 @@
 #pragma once
-#include "CameraModel.hpp"
+#include "CalibratedCamera.hpp"
 #include "CalibrationParameters.hpp"
 #include "../CameraIntrinsics.hpp"
 
@@ -38,6 +38,18 @@ public:
     // Class operators
     //-----------------------------------------------------------------------------
 
+    // Checks if the provided boards contain enough points for a valid solution.
+    static void validateCalibrationInput(
+        const CameraIntrinsics& camIntrinsics,
+        const std::vector<Board>& boards
+    );
+
+    // Verifies that camera and calibration settings are logically consistent.
+    static void validateParameters(
+        const CameraIntrinsics& camIntrinsics,
+        const CalibrationParameters& calibParams
+    );
+
     /**
      * @brief Configures the camera intrinsic parameters.
      * @param camIntrinsics Object containing the parameters of the camera.
@@ -53,34 +65,10 @@ public:
     /**
     * Calibrate camera using previously detected boards
     * @param std::vector<Board> Input boards
-    * @return CameraModel object containing calibration results
+    * @return CalibratedCamera object containing calibration results
     * @throws If malformed input or invalid parameters combinations or OpenCV throws
     */
-    CameraModel calibrateCamera(const std::vector<std::shared_ptr<Board>> &evalBoards);
-
-private:
-    /**
-     * @brief Maps the internal CalibrationParameters to OpenCV-compatible bitmasks.
-     * @return An integer representing the combined cv::CALIB_* flags.
-     */
-    int toOpenCVFlags() const;
-
-    // Checks if the provided boards contain enough points for a valid solution.
-    void validateCalibrationInput(const std::vector<std::shared_ptr<Board>>& boards) const;
-
-    // Verifies that camera and calibration settings are logically consistent.
-    void validateParameters() const;
-
-    // Generate the calibrated boards from the calibration result
-    std::vector<CalibratedBoard> generateCalibratedBoards(
-        const std::vector<std::shared_ptr<Board>>& boards,
-        const std::vector<std::vector<cv::Point3f>>& objPoints,
-        std::vector<std::vector<cv::Point2f>> imgPoints,
-        const cv::Mat& camMatrix,
-        const cv::Mat& distCoeffs,
-        const std::vector<cv::Mat>& rvecs,
-        const std::vector<cv::Mat>& tvecs
-    ) const;
+    CalibratedCamera calibrate(const std::vector<Board>& boards);
 
 private:
     // Camera parameters

@@ -2,11 +2,7 @@
 #include "CameraManagerMessages.hpp"
 #include <message_bus/MessageDispatcherProxy.hpp>
 #include <task_result/TaskResult.hpp>
-
-
-// Forward declarations
-class ICamera;
-class ICameraProxy;
+#include <camera/ICameraProxy.hpp>
 
 
 /**
@@ -37,10 +33,10 @@ public:
      * @param id The unique identifier of the camera.
      * @return A shared pointer to the proxy, or nullptr if not found.
      */
-    std::shared_ptr<ICameraProxy> getCameraProxy(const std::string& id);
+    std::optional<ICameraProxy> getCameraProxy(const std::string& id);
 
     /** @brief Returns a list of all currently available camera proxies. */
-    std::vector<std::shared_ptr<ICameraProxy>> getAllCameraProxies();
+    std::vector<ICameraProxy> getAllCameraProxies();
 
     /**
      * @brief Registers a new camera implementation and creates its associated proxy.
@@ -83,8 +79,4 @@ private:
     // Protects registeredCameras_ map.
     mutable std::shared_mutex registeredCamerasMutex_;
     std::unordered_map<std::string, std::shared_ptr<ICamera>> registeredCameras_;
-
-    // Protects cameraProxies_ map.
-    mutable std::shared_mutex cameraProxiesMutex_;
-    std::unordered_map<std::string, std::shared_ptr<ICameraProxy>> cameraProxies_;
 };

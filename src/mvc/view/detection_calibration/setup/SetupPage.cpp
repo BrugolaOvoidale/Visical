@@ -2,16 +2,19 @@
 #include <wx/sizer.h>
 #include <wx/image.h>
 #include <wx/bmpbuttn.h>
+#include <wx/choice.h>
 #include <wx/radiobut.h>
 #include <wx/stattext.h>
+#include <wx/statbox.h>
 #include <gui_elements/persistent_tooltip/PersistentToolTip.hpp>
 #include <gui_elements/parameter/ParameterWidgetList.hpp>
 #include <gui_elements/parameter/ParameterWidget.hpp>
 #include <parameter/ParameterInfo.hpp>
 #include "SetupPageEvents.hpp"
+#include "rig/RigPanel.hpp"
+#include "rig/RigPanelEvents.hpp"
+#include "rig/RigCameraWidgetEvents.hpp"
 
-
-///////////////////////////////////////////////////////////////////////
 
 static const wxString AUTOMATIC_MODE_BRIEF{
     "This is the 'just make it work' path. It assumes no prior knowledge of the hardware and that you just want to start clicking.\n"
@@ -46,8 +49,11 @@ static const wxString FREE_MODE_BRIEF{
     "Note: To ensure the optimizer respects your provided values, you have to enable the 'Use initial guess' flag in the Calibration settings."
 };
 
-///////////////////////////////////////////////////////////////////////
+static const wxString CAMERA_INTRINSICS{ "Camera intrinsics" };
 
+static const wxString DEFAULT_STRING{ " - Default" };
+
+///////////////////////////////////////////////////////////////////////
 
 SetupPage::SetupPage(
     wxWindow* parent,
@@ -58,202 +64,9 @@ SetupPage::SetupPage(
     const wxString& name)
     : BaseView(this), wxPanel(parent, winid, pos, size, style, name)
 {
-    CreateTab();
+    BuildUI();
 
     AutomaticMode();
-}
-
-///////////////////////////////////////////////////////////////////////
-
-void SetupPage::CreateTab()
-{
-    // Use a vertical BoxSizer to stack the sections
-    wxBoxSizer* vbox = new wxBoxSizer(wxVERTICAL);
-
-    // Load and Save Settings
-    wxBoxSizer* settingsSizer = new wxBoxSizer(wxHORIZONTAL);
-
-    wxBitmap openBitmap(wxImage("resources/open.png", wxBITMAP_TYPE_PNG).Rescale(18, 18));
-    m_loadConfig = new wxBitmapButton(this, wxID_ANY, openBitmap);
-    m_loadConfig->SetToolTip("Load setup settings");
-    m_loadConfig->Bind(wxEVT_BUTTON, &SetupPage::OnLoadConfig, this);
-
-    settingsSizer->Add(m_loadConfig, 0);
-
-
-    wxBitmap saveBitmap(wxImage("resources/save.png", wxBITMAP_TYPE_PNG).Rescale(18, 18));
-    m_saveConfig = new wxBitmapButton(this, wxID_ANY, saveBitmap);
-    m_saveConfig->SetToolTip("Save setup settings to file");
-    m_saveConfig->Bind(wxEVT_BUTTON, &SetupPage::OnSaveConfig, this);
-    settingsSizer->Add(m_saveConfig, 0);
-
-    vbox->Add(settingsSizer, 0);
-
-    // Calibration mode
-    wxStaticBoxSizer* calibModeBox = new wxStaticBoxSizer(wxVERTICAL, this, "Calibration mode");
-
-    m_automaticRadio = new wxRadioButton(this, wxID_ANY, "Automatic", wxDefaultPosition, wxDefaultSize, wxRB_GROUP);
-    m_automaticRadio->Bind(wxEVT_RADIOBUTTON, &SetupPage::OnAutomaticMode, this);
-
-    m_fromHardwareRadio = new wxRadioButton(this, wxID_ANY, "From Hardware");
-    m_fromHardwareRadio->Bind(wxEVT_RADIOBUTTON, &SetupPage::OnFromHardwareMode, this);
-
-    m_freeRadio = new wxRadioButton(this, wxID_ANY, "Free");
-    m_freeRadio->Bind(wxEVT_RADIOBUTTON, &SetupPage::OnFreeMode, this);
-
-    calibModeBox->Add(m_automaticRadio, 0, wxALL, 0);
-    calibModeBox->Add(m_fromHardwareRadio, 0, wxALL, 0);
-    calibModeBox->Add(m_freeRadio, 0, wxEXPAND | wxALL, 0);
-
-    vbox->Add(calibModeBox, 0, wxEXPAND | wxALL, 0);
-
-    // Setup parameters
-    wxStaticBoxSizer* modeBriefingBox = new wxStaticBoxSizer(wxVERTICAL, this, "Mode birefing");
-
-    wxScrolledWindow* scrolled = new wxScrolledWindow(this, wxID_ANY);
-    scrolled->SetMinSize(FromDIP(wxSize(-1, 200)));
-    scrolled->SetScrollRate(5, 5);
-
-    m_modeBriefing = new wxStaticText(scrolled, wxID_ANY, wxEmptyString);
-
-    wxBoxSizer* scrollSizer = new wxBoxSizer(wxVERTICAL);
-    scrollSizer->Add(m_modeBriefing, 0, wxALL, 0);
-
-    scrolled->SetSizer(scrollSizer);
-    scrolled->FitInside();
-
-    modeBriefingBox->Add(scrolled, 1, wxEXPAND | wxALL, 0);
-
-    vbox->Add(modeBriefingBox, 1, wxEXPAND | wxALL, 0);
-
-
-    // Load and Save Model params
-    wxBoxSizer* modelParamsSizer = new wxBoxSizer(wxHORIZONTAL);
-
-    m_loadModelParams = new wxBitmapButton(this, wxID_ANY, openBitmap);
-    m_loadModelParams->SetToolTip("Load model parameters");
-    m_loadModelParams->Bind(wxEVT_BUTTON, &SetupPage::OnLoadModelParams, this);
-
-    modelParamsSizer->Add(m_loadModelParams, 0);
-
-
-    m_saveModelParams = new wxBitmapButton(this, wxID_ANY, saveBitmap);
-    m_saveModelParams->SetToolTip("Save model parameters to file");
-    m_saveModelParams->Bind(wxEVT_BUTTON, &SetupPage::OnSaveModelParams, this);
-    modelParamsSizer->Add(m_saveModelParams, 0);
-
-    vbox->Add(modelParamsSizer, 0);
-
-
-    // Automatic mode
-
-    // Camera intrinsics
-    m_camIntrinsicsBox = new wxStaticBoxSizer(wxVERTICAL, this, "Camera intrinsics");
-
-    m_camIntrinsicsList = new ParameterWidgetList(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_SIMPLE);
-
-    m_camIntrinsicsBox->Add(m_camIntrinsicsList, 1, wxEXPAND | wxALL, 0);
-
-    vbox->Add(m_camIntrinsicsBox, 1, wxEXPAND | wxALL, 0);
-
-
-    // From hardware mode
-
-    // Distortion model parameters
-    m_distModelBox = new wxStaticBoxSizer(wxVERTICAL, this, "Distortion model parameters");
-
-    m_distModelParamsList = new ParameterWidgetList(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_SIMPLE);
-
-    m_distModelBox->Add(m_distModelParamsList, 1, wxEXPAND | wxALL, 0);
-
-    vbox->Add(m_distModelBox, 1, wxEXPAND | wxALL, 0);
-
-
-    // Free mode
-
-    // Camera matrix
-    m_camMatrixBox = new wxStaticBoxSizer(wxVERTICAL, this, "Camera matrix");
-
-    m_camMatrixList = new ParameterWidgetList(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_SIMPLE);
-
-    m_camMatrixBox->Add(m_camMatrixList, 1, wxEXPAND | wxALL, 0);
-
-    vbox->Add(m_camMatrixBox, 1, wxEXPAND | wxALL, 0);
-
-
-    // Set the sizer to the this
-    SetSizer(vbox);
-}
-
-///////////////////////////////////////////////////////////////////////
-
-void SetupPage::OnLoadConfig(wxCommandEvent& event)
-{
-    // Let the parent know
-    wxCommandEvent evt(GUI_SETUP_LOAD_CONFIG, GetId());
-
-    // Send it to parent
-    ProcessEvent(evt);         // sends to this and upwards
-}
-
-void SetupPage::OnSaveConfig(wxCommandEvent& event)
-{
-    // Let the parent know
-    wxCommandEvent evt(GUI_SETUP_SAVE_CONFIG, GetId());
-
-    // Send it to parent
-    ProcessEvent(evt);         // sends to this and upwards
-}
-
-void SetupPage::OnLoadModelParams(wxCommandEvent& event)
-{
-    // Let the parent know
-    wxCommandEvent evt(GUI_SETUP_LOAD_MODEL_PARAMS, GetId());
-
-    // Send it to parent
-    ProcessEvent(evt);         // sends to this and upwards
-}
-
-void SetupPage::OnSaveModelParams(wxCommandEvent& event)
-{
-    // Let the parent know
-    wxCommandEvent evt(GUI_SETUP_SAVE_MODEL_PARAMS, GetId());
-
-    // Send it to parent
-    ProcessEvent(evt);         // sends to this and upwards
-}
-
-void SetupPage::OnAutomaticMode(wxCommandEvent& event)
-{
-    AutomaticMode();
-
-    // Let the parent know this mode was clicked
-    wxCommandEvent evt(GUI_AUTOMATIC_MODE, GetId());
-
-    // Send it to parent
-    ProcessEvent(evt);         // sends to this and upwards
-}
-
-void SetupPage::OnFromHardwareMode(wxCommandEvent& event)
-{
-    FromHardwareMode();
-
-    // Let the parent know this mode was clicked
-    wxCommandEvent evt(GUI_FROM_HARDWARE_MODE, GetId());
-
-    // Send it to parent
-    ProcessEvent(evt);         // sends to this and upwards
-}
-
-void SetupPage::OnFreeMode(wxCommandEvent& event)
-{
-    FreeMode();
-
-    // Let the parent know this mode was clicked
-    wxCommandEvent evt(GUI_FREE_MODE, GetId());
-
-    // Send it to parent
-    ProcessEvent(evt);         // sends to this and upwards
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -317,7 +130,207 @@ void SetupPage::MarkParameterAsDirty(
         widget->MarkAsDirty(isDirty);
 }
 
+void SetupPage::SetCameraIntrinsicsMode(CameraIntrinsicsMode mode)
+{
+    m_cameraIntrinsicsMode = mode;
+
+    switch (mode)
+    {
+        case CameraIntrinsicsMode::AUTOMATIC:
+            AutomaticMode();
+
+            break;
+
+        case CameraIntrinsicsMode::FROM_HARDWARE:
+            FromHardwareMode();
+
+            break;
+
+        case CameraIntrinsicsMode::FREE:
+            FreeMode();
+
+            break;
+
+        default:
+            break;
+    }
+}
+
+SetupPage::CameraIntrinsicsMode SetupPage::GetCameraIntrinsicsMode() const
+{
+    return m_cameraIntrinsicsMode;
+}
+
+void SetupPage::UpdateCameraIntrinsicsLabel()
+{
+    wxStaticBox* box = m_camIntrinsicsBox->GetStaticBox();
+
+    std::optional<wxString> cameraId = m_rigPanel->GetSelectedCamera();
+
+    if (cameraId.has_value())
+    {
+        box->SetLabel(CAMERA_INTRINSICS + " - " + cameraId.value());
+    }
+    else
+    {
+        box->SetLabel(CAMERA_INTRINSICS + DEFAULT_STRING);
+    }
+}
+
+RigPanel* SetupPage::GetRigPanel() const
+{
+    return m_rigPanel;
+}
+
 ///////////////////////////////////////////////////////////////////////
+
+void SetupPage::BuildUI()
+{
+    wxScrolledWindow* scrolled = new wxScrolledWindow(this, wxID_ANY);
+    scrolled->SetScrollRate(10, 10);
+
+    // Use a vertical BoxSizer to stack the sections
+    wxBoxSizer* vbox = new wxBoxSizer(wxVERTICAL);
+
+    // Load and Save Settings
+    wxBoxSizer* settingsSizer = new wxBoxSizer(wxHORIZONTAL);
+
+    wxBitmap openBitmap(wxImage("resources/open.png", wxBITMAP_TYPE_PNG).Rescale(18, 18, wxIMAGE_QUALITY_HIGH));
+    m_loadConfig = new wxBitmapButton(scrolled, wxID_ANY, openBitmap);
+    m_loadConfig->SetToolTip("Load setup settings");
+    m_loadConfig->Bind(wxEVT_BUTTON, &SetupPage::OnLoadConfig, this);
+
+    settingsSizer->Add(m_loadConfig, 0);
+
+
+    wxBitmap saveBitmap(wxImage("resources/save.png", wxBITMAP_TYPE_PNG).Rescale(18, 18, wxIMAGE_QUALITY_HIGH));
+    m_saveConfig = new wxBitmapButton(scrolled, wxID_ANY, saveBitmap);
+    m_saveConfig->SetToolTip("Save setup settings to file");
+    m_saveConfig->Bind(wxEVT_BUTTON, &SetupPage::OnSaveConfig, this);
+    settingsSizer->Add(m_saveConfig, 0);
+
+    vbox->Add(settingsSizer, 0);
+
+    m_rigPanel = new RigPanel(scrolled);
+
+    vbox->Add(m_rigPanel, 0, wxEXPAND | wxALL, 0);
+
+
+    m_camIntrinsicsBox = new wxStaticBoxSizer(wxVERTICAL, scrolled, CAMERA_INTRINSICS + DEFAULT_STRING);
+
+    // Camera intrinsics
+    {
+        wxBoxSizer* hbox = new wxBoxSizer(wxHORIZONTAL);
+
+        wxStaticBoxSizer* calibModeBox = new wxStaticBoxSizer(wxVERTICAL, scrolled, "Camera intrinsics mode");
+
+        m_automaticRadio = new wxRadioButton(scrolled, wxID_ANY, "Automatic", wxDefaultPosition, wxDefaultSize, wxRB_GROUP);
+        m_automaticRadio->Bind(wxEVT_RADIOBUTTON, &SetupPage::OnAutomaticMode, this);
+
+        m_fromHardwareRadio = new wxRadioButton(scrolled, wxID_ANY, "From Hardware");
+        m_fromHardwareRadio->SetMinSize(FromDIP(wxSize(150, -1)));
+        m_fromHardwareRadio->SetMaxSize(FromDIP(wxSize(150, -1)));
+        m_fromHardwareRadio->Bind(wxEVT_RADIOBUTTON, &SetupPage::OnFromHardwareMode, this);
+
+        m_freeRadio = new wxRadioButton(scrolled, wxID_ANY, "Free");
+        m_freeRadio->SetMinSize(FromDIP(wxSize(150, -1)));
+        m_freeRadio->SetMaxSize(FromDIP(wxSize(150, -1)));
+        m_freeRadio->Bind(wxEVT_RADIOBUTTON, &SetupPage::OnFreeMode, this);
+
+        calibModeBox->AddStretchSpacer(1);
+        calibModeBox->Add(m_automaticRadio, 0, wxEXPAND | wxALL, 10);
+        calibModeBox->Add(m_fromHardwareRadio, 0, wxEXPAND | wxALL, 10);
+        calibModeBox->Add(m_freeRadio, 0, wxEXPAND | wxALL, 10);
+        calibModeBox->AddStretchSpacer(1);
+
+        hbox->Add(calibModeBox, 0, wxEXPAND | wxALL, 0);
+
+        wxStaticBoxSizer* modeBriefingBox = new wxStaticBoxSizer(wxVERTICAL, scrolled, "Mode birefing");
+
+        m_modeBriefing = new wxStaticText(scrolled, wxID_ANY, wxEmptyString);
+
+        modeBriefingBox->Add(m_modeBriefing, 1, wxEXPAND | wxALL, 0);
+
+        hbox->Add(modeBriefingBox, 1, wxEXPAND | wxALL, 0);
+        
+        m_camIntrinsicsBox->Add(hbox, 0, wxEXPAND | wxALL, 0);
+    }
+
+
+    // Load and Save Model params
+    wxBoxSizer* modelParamsSizer = new wxBoxSizer(wxHORIZONTAL);
+
+    m_loadModelParams = new wxBitmapButton(scrolled, wxID_ANY, openBitmap);
+    m_loadModelParams->SetToolTip("Load model parameters");
+    m_loadModelParams->Bind(wxEVT_BUTTON, &SetupPage::OnLoadModelParams, this);
+
+    modelParamsSizer->Add(m_loadModelParams, 0);
+
+
+    m_saveModelParams = new wxBitmapButton(scrolled, wxID_ANY, saveBitmap);
+    m_saveModelParams->SetToolTip("Save model parameters to file");
+    m_saveModelParams->Bind(wxEVT_BUTTON, &SetupPage::OnSaveModelParams, this);
+    modelParamsSizer->Add(m_saveModelParams, 0);
+
+    m_camIntrinsicsBox->Add(modelParamsSizer, 0);
+
+
+    wxBoxSizer* modesParamsBox = new wxBoxSizer(wxHORIZONTAL);
+
+    // Automatic mode
+
+    // Camera intrinsics
+    m_camIntrinsicsParamsBox = new wxStaticBoxSizer(wxVERTICAL, scrolled, "Camera intrinsics parameters");
+
+    m_camIntrinsicsList = new ParameterWidgetList(scrolled, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_SIMPLE);
+
+    m_camIntrinsicsList->SetMinSize(FromDIP(wxSize(100, 100)));
+
+    m_camIntrinsicsParamsBox->Add(m_camIntrinsicsList, 1, wxEXPAND | wxALL, 0);
+
+    modesParamsBox->Add(m_camIntrinsicsParamsBox, 1, wxEXPAND | wxALL, 0);
+
+
+    // From hardware mode
+
+    // Distortion model parameters
+    m_distModelBox = new wxStaticBoxSizer(wxVERTICAL, scrolled, "Distortion model parameters");
+
+    m_distModelParamsList = new ParameterWidgetList(scrolled, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_SIMPLE);
+
+    m_distModelParamsList->SetMinSize(FromDIP(wxSize(100, 100)));
+
+    m_distModelBox->Add(m_distModelParamsList, 1, wxEXPAND | wxALL, 0);
+
+    modesParamsBox->Add(m_distModelBox, 1, wxEXPAND | wxALL, 0);
+
+
+    // Free mode
+
+    // Camera matrix
+    m_camMatrixBox = new wxStaticBoxSizer(wxVERTICAL, scrolled, "Camera matrix");
+
+    m_camMatrixList = new ParameterWidgetList(scrolled, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_SIMPLE);
+
+    m_camMatrixList->SetMinSize(FromDIP(wxSize(100, 100)));
+
+    m_camMatrixBox->Add(m_camMatrixList, 1, wxEXPAND | wxALL, 0);
+
+    modesParamsBox->Add(m_camMatrixBox, 1, wxEXPAND | wxALL, 0);
+
+    m_camIntrinsicsBox->Add(modesParamsBox, 1, wxEXPAND | wxALL, 0);
+
+    vbox->Add(m_camIntrinsicsBox, 1, wxEXPAND | wxALL, 0);
+
+
+    scrolled->SetSizer(vbox);
+    scrolled->FitInside();
+
+    // Set the sizer to the this
+    wxBoxSizer* pageSizer = new wxBoxSizer(wxVERTICAL);
+    pageSizer->Add(scrolled, 1, wxEXPAND | wxALL, 0);
+    SetSizer(pageSizer);
+}
 
 void SetupPage::AutomaticMode()
 {
@@ -350,4 +363,67 @@ void SetupPage::FreeMode()
     m_camMatrixBox->ShowItems(true);
 
     Layout();
+}
+
+void SetupPage::OnLoadConfig(wxCommandEvent& event)
+{
+    // Let the parent know
+    wxCommandEvent evt(GUI_SETUP_LOAD_CONFIG, GetId());
+
+    // Send it to parent
+    ProcessEvent(evt);         // sends to this and upwards
+}
+
+void SetupPage::OnSaveConfig(wxCommandEvent& event)
+{
+    // Let the parent know
+    wxCommandEvent evt(GUI_SETUP_SAVE_CONFIG, GetId());
+
+    // Send it to parent
+    ProcessEvent(evt);         // sends to this and upwards
+}
+
+void SetupPage::OnLoadModelParams(wxCommandEvent& event)
+{
+    // Let the parent know
+    wxCommandEvent evt(GUI_SETUP_LOAD_MODEL_PARAMS, GetId());
+
+    // Send it to parent
+    ProcessEvent(evt);         // sends to this and upwards
+}
+
+void SetupPage::OnSaveModelParams(wxCommandEvent& event)
+{
+    // Let the parent know
+    wxCommandEvent evt(GUI_SETUP_SAVE_MODEL_PARAMS, GetId());
+
+    // Send it to parent
+    ProcessEvent(evt);         // sends to this and upwards
+}
+
+void SetupPage::OnAutomaticMode(wxCommandEvent& event)
+{
+    // Let the parent know this mode was clicked
+    wxCommandEvent evt(GUI_AUTOMATIC_MODE, GetId());
+
+    // Send it to parent
+    ProcessEvent(evt);         // sends to this and upwards
+}
+
+void SetupPage::OnFromHardwareMode(wxCommandEvent& event)
+{
+    // Let the parent know this mode was clicked
+    wxCommandEvent evt(GUI_FROM_HARDWARE_MODE, GetId());
+
+    // Send it to parent
+    ProcessEvent(evt);         // sends to this and upwards
+}
+
+void SetupPage::OnFreeMode(wxCommandEvent& event)
+{
+    // Let the parent know this mode was clicked
+    wxCommandEvent evt(GUI_FREE_MODE, GetId());
+
+    // Send it to parent
+    ProcessEvent(evt);         // sends to this and upwards
 }

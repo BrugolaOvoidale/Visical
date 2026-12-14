@@ -1,0 +1,4 @@
+{
+    "entry_plugins_path": "config/multi_camera_detection/monocular/entry_plugins.json",
+    "sequence_plugins_path": "config/multi_camera_detection/monocular/sequence_plugins.json"
+}

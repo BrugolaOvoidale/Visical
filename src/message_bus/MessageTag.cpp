@@ -1,28 +1,15 @@
 #include "MessageTag.hpp"
-#include <atomic>
+#include <strong_id/IdAllocator.hpp>
 
 
-/**
- * @class MessageIdAllocator
- * @brief Thread-safe utility to generate unique identifiers.
- */
-class MessageIdAllocator
-{
-public:
-    /** @brief Allocates a new unique 32-bit unsigned integer. */
-    static std::uint32_t allocate()
-    {
-        static std::atomic<std::uint32_t> counter{ 0 };
-        return ++counter;
-    }
-};
+static IdAllocator<std::uint32_t> gAllocator;
 
 
 /////////////////////////////////////////////////////////////////
 
 
 IMessageTag::IMessageTag(std::string_view name)
-    : id_(MessageIdAllocator::allocate()),
+    : id_(gAllocator.allocate()),
     name_(name)
 {
 }
